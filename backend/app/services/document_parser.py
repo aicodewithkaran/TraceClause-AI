@@ -1,8 +1,6 @@
 import io
 import time
 import zipfile
-import fitz  # PyMuPDF
-import docx
 from app.core.config import settings
 
 class DocumentParser:
@@ -91,79 +89,97 @@ class DocumentParser:
     @classmethod
     def extract_text_from_pdf_bytes(cls, file_bytes: bytes) -> str:
         """Parses PDF directly from memory stream with page limit and low-text heuristics."""
+        import gc
+        import fitz  # PyMuPDF lazy import to keep base memory minimal
         try:
             doc = fitz.open(stream=file_bytes, filetype="pdf")
         except Exception:
             raise ValueError("Malformed or corrupted PDF file.")
 
-        if doc.is_encrypted:
-            raise ValueError("PDF document is password-protected or encrypted. Please provide an unencrypted document.")
+        try:
+            if doc.is_encrypted:
+                raise ValueError("PDF document is password-protected or encrypted. Please provide an unencrypted document.")
 
-        page_count = len(doc)
-        if page_count > settings.MAX_PAGE_COUNT:
-            raise ValueError(
-                f"PDF document contains {page_count} pages, exceeding the maximum permitted limit of {settings.MAX_PAGE_COUNT} pages."
-            )
+            page_count = len(doc)
+            if page_count > settings.MAX_PAGE_COUNT:
+                raise ValueError(
+                    f"PDF document contains {page_count} pages, exceeding the maximum permitted limit of {settings.MAX_PAGE_COUNT} pages."
+                )
 
-        start_time = time.time()
-        text_parts = []
+            start_time = time.time()
+            text_parts = []
 
-        for page_num in range(page_count):
-            if time.time() - start_time > settings.PARSER_TIMEOUT_SECONDS:
-                raise ValueError("PDF parsing timed out due to complex document structure.")
-            page = doc[page_num]
-            page_text = page.get_text("text") or ""
-            if page_text.strip():
-                text_parts.append(f"\n--- Page {page_num + 1} ---\n{page_text.strip()}")
+            for page_num in range(page_count):
+                if time.time() - start_time > settings.PARSER_TIMEOUT_SECONDS:
+                    raise ValueError("PDF parsing timed out due to complex document structure.")
+                page = doc[page_num]
+                page_text = page.get_text("text") or ""
+                if page_text.strip():
+                    text_parts.append(f"\n--- Page {page_num + 1} ---\n{page_text.strip()}")
 
-        extracted = "\n".join(text_parts).strip()
+            extracted = "\n".join(text_parts).strip()
 
-        # Heuristic low-text detection
-        if len(extracted) < 50:
-            raise ValueError(
-                "Insufficient selectable text detected (fewer than 50 characters). "
-                "If this is a scanned document or image-based PDF, please run Optical Character Recognition (OCR) before uploading."
-            )
+            # Heuristic low-text detection
+            if len(extracted) < 50:
+                raise ValueError(
+                    "Insufficient selectable text detected (fewer than 50 characters). "
+                    "If this is a scanned document or image-based PDF, please run Optical Character Recognition (OCR) before uploading."
+                )
 
-        return extracted
+            return extracted
+        finally:
+            try:
+                doc.close()
+            except Exception:
+                pass
+            del doc
+            gc.collect()
 
     @classmethod
     def extract_text_from_docx_bytes(cls, file_bytes: bytes) -> str:
         """Parses DOCX directly from memory via io.BytesIO stream without temporary files on disk."""
+        import gc
+        import docx  # Lazy import to avoid loading heavy XML schema engines on startup
+
         cls.inspect_docx_zip_safety(file_bytes)
 
+        doc_stream = io.BytesIO(file_bytes)
         try:
-            doc_stream = io.BytesIO(file_bytes)
             doc = docx.Document(doc_stream)
         except Exception as e:
             raise ValueError(f"Failed to read DOCX document structure: {str(e)}")
 
-        start_time = time.time()
-        full_text = []
+        try:
+            start_time = time.time()
+            full_text = []
 
-        for para in doc.paragraphs:
-            if time.time() - start_time > settings.PARSER_TIMEOUT_SECONDS:
-                raise ValueError("DOCX parsing timed out due to complex document structure.")
-            stripped = para.text.strip()
-            if stripped:
-                full_text.append(stripped)
+            for para in doc.paragraphs:
+                if time.time() - start_time > settings.PARSER_TIMEOUT_SECONDS:
+                    raise ValueError("DOCX parsing timed out due to complex document structure.")
+                stripped = para.text.strip()
+                if stripped:
+                    full_text.append(stripped)
 
-        # Also extract table text if present
-        for table in doc.tables:
-            for row in table.rows:
-                row_text = [cell.text.strip() for cell in row.cells if cell.text.strip()]
-                if row_text:
-                    full_text.append(" | ".join(row_text))
+            # Also extract table text if present
+            for table in doc.tables:
+                for row in table.rows:
+                    row_text = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                    if row_text:
+                        full_text.append(" | ".join(row_text))
 
-        extracted = "\n\n".join(full_text).strip()
+            extracted = "\n\n".join(full_text).strip()
 
-        if len(extracted) < 50:
-            raise ValueError(
-                "Insufficient selectable text detected in DOCX (fewer than 50 characters). "
-                "Please ensure the document contains readable text."
-            )
+            if len(extracted) < 50:
+                raise ValueError(
+                    "Insufficient selectable text detected in DOCX (fewer than 50 characters). "
+                    "Please ensure the document contains readable text."
+                )
 
-        return extracted
+            return extracted
+        finally:
+            del doc
+            del doc_stream
+            gc.collect()
 
     @classmethod
     def parse_document(cls, file_bytes: bytes, filename: str) -> str:

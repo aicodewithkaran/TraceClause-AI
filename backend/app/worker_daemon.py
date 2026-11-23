@@ -4,7 +4,7 @@ import time
 import asyncio
 import signal
 import logging
-from typing import Set, Dict, Any
+from typing import Set, Dict, Any, Optional
 from app.core.config import settings
 from app.services.job_worker import JobWorker
 from supabase import create_client
@@ -15,22 +15,41 @@ logging.basicConfig(
 )
 logger = logging.getLogger("worker_daemon")
 
+# Global wake event to immediately trigger the worker when a job is enqueued
+job_wake_event = asyncio.Event()
+
+def notify_worker_new_job():
+    """
+    Signals the worker loop immediately when a new job is submitted via HTTP,
+    waking the daemon from idle sleep with zero polling latency.
+    """
+    job_wake_event.set()
+
 class SupervisedWorkerDaemon:
     """
-    Independent Supervised Background Worker Daemon for TraceClause AI.
-    - Runs independently of the FastAPI web process (e.g., as a Render background worker).
+    Supervised Background Worker Daemon for TraceClause AI.
+    - Runs either standalone (python -m app.worker_daemon) or inside FastAPI lifespan.
     - Enforces bounded concurrency (1-2 concurrent jobs for beta launch safety).
     - Periodic heartbeat & orphan job reclamation janitor.
-    - Graceful shutdown handling on SIGINT/SIGTERM, allowing in-flight jobs to finish cleanly.
+    - Graceful shutdown handling on SIGINT/SIGTERM or lifespan exit, allowing in-flight jobs to finish cleanly.
+    - Serverless sleep support: enters deep sleep when idle for WORKER_IDLE_SLEEP_MINUTES to allow container hibernation.
     - Strict environment validation refusing to start if database or provider credentials are missing.
     """
 
-    def __init__(self, concurrency_limit: int = 2):
+    def __init__(
+        self,
+        concurrency_limit: int = 2,
+        idle_sleep_minutes: Optional[int] = None,
+        handle_signals: bool = True
+    ):
         self.concurrency_limit = concurrency_limit
+        self.idle_sleep_minutes = idle_sleep_minutes if idle_sleep_minutes is not None else settings.WORKER_IDLE_SLEEP_MINUTES
+        self.handle_signals = handle_signals
         self.running = True
         self.active_tasks: Set[asyncio.Task] = set()
         self.worker = JobWorker(worker_id=f"daemon_{os.getpid()}")
         self.last_janitor_run = 0.0
+        self.last_activity_time = time.time()
 
         if settings.SUPABASE_URL and settings.supabase_admin_key:
             self.supabase = create_client(settings.SUPABASE_URL, settings.supabase_admin_key)
@@ -51,6 +70,7 @@ class SupervisedWorkerDaemon:
     def initiate_shutdown(self):
         logger.info("Shutdown signal received. Initiating graceful shutdown; no new jobs will be claimed...")
         self.running = False
+        job_wake_event.set()
 
     async def reclaim_orphaned_jobs(self):
         """
@@ -114,23 +134,32 @@ class SupervisedWorkerDaemon:
     async def run(self):
         # 1. Enforce environment and configuration validation
         settings.validate_worker_configuration()
-        self.setup_signal_handlers()
-        logger.info(f"TraceClause Supervised Worker Daemon initialized. Concurrency limit = {self.concurrency_limit}")
+        if self.handle_signals:
+            self.setup_signal_handlers()
+        logger.info(
+            f"TraceClause Supervised Worker Daemon initialized. "
+            f"Concurrency limit = {self.concurrency_limit}, Idle sleep = {self.idle_sleep_minutes}m"
+        )
 
         while self.running:
             # 2. Cleanup completed tasks from active set
             self.active_tasks = {t for t in self.active_tasks if not t.done()}
+            if self.active_tasks:
+                self.last_activity_time = time.time()
 
             # 3. Run periodic orphan reclamation
             await self.reclaim_orphaned_jobs()
 
             # 4. Claim new jobs up to concurrency limit
+            claimed_any = False
             while self.running and len(self.active_tasks) < self.concurrency_limit:
                 try:
                     job_data = self.worker.claim_job()
                     if not job_data:
                         break  # No claimable queued jobs
                     
+                    claimed_any = True
+                    self.last_activity_time = time.time()
                     job_id = job_data.get("job_id")
                     task = asyncio.create_task(self._execute_job_task(job_data), name=f"job-{job_id}")
                     self.active_tasks.add(task)
@@ -140,8 +169,35 @@ class SupervisedWorkerDaemon:
                     logger.error(f"Error claiming job from queue: {e}")
                     break
 
-            # 5. Non-blocking sleep between poll iterations
-            await asyncio.sleep(1.0)
+            if not self.running:
+                break
+
+            # 5. Non-blocking sleep or idle hibernation
+            idle_timeout_sec = (self.idle_sleep_minutes or 0) * 60
+            is_idle = (
+                idle_timeout_sec > 0
+                and not self.active_tasks
+                and not claimed_any
+                and (time.time() - self.last_activity_time >= idle_timeout_sec)
+            )
+
+            if is_idle:
+                # Idle hibernation: pause polling loop to eliminate CPU & egress so container can sleep
+                job_wake_event.clear()
+                try:
+                    await asyncio.wait_for(job_wake_event.wait(), timeout=60.0)
+                    self.last_activity_time = time.time()
+                    job_wake_event.clear()
+                    logger.info("Worker awakened from idle sleep by wake event.")
+                except asyncio.TimeoutError:
+                    pass  # Periodic wake to check janitor if needed
+            else:
+                try:
+                    await asyncio.wait_for(job_wake_event.wait(), timeout=1.0)
+                    job_wake_event.clear()
+                    self.last_activity_time = time.time()
+                except asyncio.TimeoutError:
+                    pass
 
         # Graceful shutdown: wait for all active tasks to finish
         if self.active_tasks:
@@ -152,7 +208,7 @@ class SupervisedWorkerDaemon:
 
 def main():
     concurrency = int(os.environ.get("WORKER_CONCURRENCY", str(settings.WORKER_CONCURRENCY)))
-    daemon = SupervisedWorkerDaemon(concurrency_limit=concurrency)
+    daemon = SupervisedWorkerDaemon(concurrency_limit=concurrency, handle_signals=True)
     asyncio.run(daemon.run())
 
 if __name__ == "__main__":

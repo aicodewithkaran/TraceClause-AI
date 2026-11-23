@@ -78,9 +78,10 @@ async def submit_analysis_job(
                 detail="Failed to enqueue contract analysis job."
             )
 
-        # In development/test environments, trigger worker in-process if configured;
-        # In production/staging, dedicated supervised background worker picks up the job.
+        # In single-process deployment or test environments, wake in-process worker daemon
         if settings.RUN_WORKER_IN_PROCESS:
+            from app.worker_daemon import notify_worker_new_job
+            notify_worker_new_job()
             background_tasks.add_task(worker.claim_and_run_one)
 
         return ContractJobCreateResponse(

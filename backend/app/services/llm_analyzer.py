@@ -1,9 +1,6 @@
 import json
 import logging
 from typing import List, Dict
-from openai import OpenAI
-from anthropic import Anthropic
-from google import genai
 from tenacity import retry, stop_after_attempt, wait_random_exponential
 from app.core.config import settings
 from app.schemas.contract import ClauseAnalysis, AnalysisSummary, ContractAnalysisResponse
@@ -64,20 +61,52 @@ class LLMAnalyzer:
     def __init__(self):
         # Auto-detect available API key if provider is not explicitly set
         self.provider = settings.LLM_PROVIDER.lower() if settings.LLM_PROVIDER else self._detect_provider()
-        
-        # Clients
-        self.openai_client = OpenAI(api_key=settings.OPENAI_API_KEY) if settings.OPENAI_API_KEY else None
-        self.anthropic_client = Anthropic(api_key=settings.ANTHROPIC_API_KEY) if settings.ANTHROPIC_API_KEY else None
-        self.gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY) if settings.GEMINI_API_KEY else None
+        self._openai_client = None
+        self._anthropic_client = None
+        self._gemini_client = None
 
     def _detect_provider(self) -> str:
-        if settings.OPENAI_API_KEY:
-            return "openai"
-        elif settings.GEMINI_API_KEY:
+        # Prioritize Google Gemini for low-cost push-to-GitHub production architecture
+        if settings.GEMINI_API_KEY:
             return "gemini"
+        elif settings.OPENAI_API_KEY:
+            return "openai"
         elif settings.ANTHROPIC_API_KEY:
             return "anthropic"
         return "mock"
+
+    @property
+    def openai_client(self):
+        if self._openai_client is None and settings.OPENAI_API_KEY:
+            from openai import OpenAI
+            self._openai_client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        return self._openai_client
+
+    @openai_client.setter
+    def openai_client(self, client):
+        self._openai_client = client
+
+    @property
+    def anthropic_client(self):
+        if self._anthropic_client is None and settings.ANTHROPIC_API_KEY:
+            from anthropic import Anthropic
+            self._anthropic_client = Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+        return self._anthropic_client
+
+    @anthropic_client.setter
+    def anthropic_client(self, client):
+        self._anthropic_client = client
+
+    @property
+    def gemini_client(self):
+        if self._gemini_client is None and settings.GEMINI_API_KEY:
+            from google import genai
+            self._gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        return self._gemini_client
+
+    @gemini_client.setter
+    def gemini_client(self, client):
+        self._gemini_client = client
 
     BATCH_SIZE = 50
 
@@ -100,6 +129,9 @@ class LLMAnalyzer:
                     low_count += 1
 
         overall_score = "HIGH RISK" if high_count > 0 else ("MEDIUM RISK" if med_count > 0 else "LOW RISK")
+
+        import gc
+        gc.collect()
 
         return ContractAnalysisResponse(
             file_name=file_name,

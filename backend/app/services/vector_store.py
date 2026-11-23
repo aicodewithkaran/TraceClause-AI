@@ -1,9 +1,6 @@
 import uuid
 import logging
 from typing import List, Dict, Optional, Any
-from openai import OpenAI
-from anthropic import Anthropic
-from google import genai
 from app.core.config import settings
 from app.services.ai_budget_service import ai_budget_service, AIBudgetService
 from app.core.rate_limiter import budget_tracker
@@ -23,9 +20,9 @@ class VectorStoreService:
         self.embedding_provider = settings.EMBEDDING_PROVIDER.lower() if settings.EMBEDDING_PROVIDER else self._detect_embedding_provider()
         self.llm_provider = settings.LLM_PROVIDER.lower() if settings.LLM_PROVIDER else self._detect_llm_provider()
 
-        self.openai_client = OpenAI(api_key=settings.OPENAI_API_KEY) if settings.OPENAI_API_KEY else None
-        self.gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY) if settings.GEMINI_API_KEY else None
-        self.anthropic_client = Anthropic(api_key=settings.ANTHROPIC_API_KEY) if settings.ANTHROPIC_API_KEY else None
+        self._openai_client = None
+        self._gemini_client = None
+        self._anthropic_client = None
 
         if settings.SUPABASE_URL and settings.supabase_admin_key:
             self.supabase = create_client(settings.SUPABASE_URL, settings.supabase_admin_key)
@@ -34,18 +31,51 @@ class VectorStoreService:
         else:
             self.supabase = None
 
+    @property
+    def openai_client(self):
+        if self._openai_client is None and settings.OPENAI_API_KEY:
+            from openai import OpenAI
+            self._openai_client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        return self._openai_client
+
+    @openai_client.setter
+    def openai_client(self, client):
+        self._openai_client = client
+
+    @property
+    def gemini_client(self):
+        if self._gemini_client is None and settings.GEMINI_API_KEY:
+            from google import genai
+            self._gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        return self._gemini_client
+
+    @gemini_client.setter
+    def gemini_client(self, client):
+        self._gemini_client = client
+
+    @property
+    def anthropic_client(self):
+        if self._anthropic_client is None and settings.ANTHROPIC_API_KEY:
+            from anthropic import Anthropic
+            self._anthropic_client = Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+        return self._anthropic_client
+
+    @anthropic_client.setter
+    def anthropic_client(self, client):
+        self._anthropic_client = client
+
     def _detect_embedding_provider(self) -> str:
-        if settings.OPENAI_API_KEY:
-            return "openai"
-        elif settings.GEMINI_API_KEY:
+        if settings.GEMINI_API_KEY:
             return "gemini"
+        elif settings.OPENAI_API_KEY:
+            return "openai"
         return "none"
 
     def _detect_llm_provider(self) -> str:
-        if settings.OPENAI_API_KEY:
-            return "openai"
-        elif settings.GEMINI_API_KEY:
+        if settings.GEMINI_API_KEY:
             return "gemini"
+        elif settings.OPENAI_API_KEY:
+            return "openai"
         elif settings.ANTHROPIC_API_KEY:
             return "anthropic"
         return "mock"
@@ -114,6 +144,8 @@ class VectorStoreService:
                     ai_budget_service.release(req_id, reason=str(e)[:200])
                 all_embeddings.extend([[0.0] * 1536 for _ in batch_texts])
 
+        import gc
+        gc.collect()
         return all_embeddings
 
     def query_contract(

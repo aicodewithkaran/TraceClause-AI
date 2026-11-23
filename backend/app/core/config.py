@@ -112,8 +112,9 @@ class Settings(BaseSettings):
     RAZORPAY_SOLO_LINK: Optional[str] = "https://razorpay.com"
     RAZORPAY_TEAM_LINK: Optional[str] = "https://razorpay.com"
 
-    # Worker Process Architecture: false means dedicated worker process runs separately
-    RUN_WORKER_IN_PROCESS: bool = False
+    # Worker Process Architecture & Serverless Sleep Management
+    RUN_WORKER_IN_PROCESS: bool = True
+    WORKER_IDLE_SLEEP_MINUTES: int = 15
 
     # Document Upload Hardening Limits
     MAX_UPLOAD_SIZE_MB: int = 15
