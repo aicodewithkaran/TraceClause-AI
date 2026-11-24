@@ -13,9 +13,29 @@ MODEL_PRICING = {
         "output_microdollars_per_token": 10.0,  # $10.00 / 1M tokens
         "default_max_output_tokens": 4000
     },
+    "gemini-3.5-flash-lite": {
+        "input_microdollars_per_token": 0.075,  # $0.075 / 1M tokens (Free tier & RAG queries)
+        "output_microdollars_per_token": 0.30,  # $0.30 / 1M tokens
+        "default_max_output_tokens": 4000
+    },
+    "gemini-3-flash-preview": {
+        "input_microdollars_per_token": 0.10,   # $0.10 / 1M tokens (Free tier fallback)
+        "output_microdollars_per_token": 0.40,  # $0.40 / 1M tokens
+        "default_max_output_tokens": 4000
+    },
+    "gemini-3.6-flash": {
+        "input_microdollars_per_token": 0.15,   # $0.15 / 1M tokens (Solo & Team subscribers)
+        "output_microdollars_per_token": 0.60,  # $0.60 / 1M tokens
+        "default_max_output_tokens": 4000
+    },
+    "gemini-3.1-flash-lite": {
+        "input_microdollars_per_token": 0.075,  # $0.075 / 1M tokens (Solo & Team fallback)
+        "output_microdollars_per_token": 0.30,  # $0.30 / 1M tokens
+        "default_max_output_tokens": 4000
+    },
     "gemini-1.5-pro": {
-        "input_microdollars_per_token": 1.25,   # $1.25 / 1M tokens
-        "output_microdollars_per_token": 5.0,   # $5.00 / 1M tokens
+        "input_microdollars_per_token": 1.25,   # Legacy fallback
+        "output_microdollars_per_token": 5.0,
         "default_max_output_tokens": 4000
     },
     "claude-3-5-sonnet-20240620": {
@@ -28,8 +48,23 @@ MODEL_PRICING = {
         "output_microdollars_per_token": 0.0,
         "default_max_output_tokens": 0
     },
+    "gemini-embedding-2": {
+        "input_microdollars_per_token": 0.02,   # $0.02 / 1M tokens
+        "output_microdollars_per_token": 0.0,
+        "default_max_output_tokens": 0
+    },
+    "gemini-embedding-001": {
+        "input_microdollars_per_token": 0.02,   # $0.02 / 1M tokens
+        "output_microdollars_per_token": 0.0,
+        "default_max_output_tokens": 0
+    },
+    "models/gemini-embedding-2": {
+        "input_microdollars_per_token": 0.02,   # $0.02 / 1M tokens
+        "output_microdollars_per_token": 0.0,
+        "default_max_output_tokens": 0
+    },
     "models/text-embedding-004": {
-        "input_microdollars_per_token": 0.0,    # Included tier
+        "input_microdollars_per_token": 0.0,    # Legacy fallback
         "output_microdollars_per_token": 0.0,
         "default_max_output_tokens": 0
     }
@@ -59,7 +94,7 @@ class AIBudgetService:
     @classmethod
     def estimate_cost_microdollars(cls, model: str, prompt_text: str, max_output_tokens: Optional[int] = None) -> int:
         """Estimates maximum plausible cost in microdollars for a prompt and model with conservative safety bounds."""
-        pricing = MODEL_PRICING.get(model, MODEL_PRICING["gemini-1.5-pro"])
+        pricing = MODEL_PRICING.get(model, MODEL_PRICING.get("gemini-3.6-flash", MODEL_PRICING["gemini-1.5-pro"]))
         
         try:
             import tiktoken
@@ -76,7 +111,7 @@ class AIBudgetService:
     @classmethod
     def calculate_actual_cost_microdollars(cls, model: str, tokens_in: int, tokens_out: int) -> int:
         """Calculates actual cost in microdollars from token counts."""
-        pricing = MODEL_PRICING.get(model, MODEL_PRICING["gemini-1.5-pro"])
+        pricing = MODEL_PRICING.get(model, MODEL_PRICING.get("gemini-3.6-flash", MODEL_PRICING["gemini-1.5-pro"]))
         cost = (tokens_in * pricing["input_microdollars_per_token"]) + (tokens_out * pricing["output_microdollars_per_token"])
         return max(10, int(cost))
 

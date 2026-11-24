@@ -71,8 +71,9 @@ async def analyze_contract(
 
     try:
         # 2. Chunk contract and run LLM risk analysis in threadpool to keep event loop free
+        tier = (quota_info.get("tier") or "free") if isinstance(quota_info, dict) else "free"
         clauses = await asyncio.to_thread(ChunkingEngine.split_into_clauses, extracted_text)
-        result = await asyncio.to_thread(analyzer.analyze_clauses, file_name, extracted_text, clauses)
+        result = await asyncio.to_thread(analyzer.analyze_clauses, file_name, extracted_text, clauses, tier)
         result.quota_info = quota_info
 
         # 3. User-controlled retention: persist only if retain_audit is True

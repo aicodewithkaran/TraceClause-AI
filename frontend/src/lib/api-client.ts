@@ -6,7 +6,24 @@ import {
   ChatQueryResponse 
 } from '@/types/contract';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+/**
+ * Dynamically resolves the API base URL.
+ * Automatically falls back to http://localhost:8000/api/v1 if running on localhost
+ * and the configured NEXT_PUBLIC_API_URL is empty or contains an unconfigured placeholder.
+ */
+export function getApiBaseUrl(): string {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname;
+    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    if (isLocalhost) {
+      if (!envUrl || envUrl.includes('your-railway-app') || envUrl.includes('placeholder')) {
+        return 'http://localhost:8000/api/v1';
+      }
+    }
+  }
+  return envUrl || 'http://localhost:8000/api/v1';
+}
 
 async function getAuthHeaders() {
   try {
@@ -32,18 +49,26 @@ export const apiClient = {
     formData.append('file', file);
 
     const headers = await getAuthHeaders();
+    const url = `${getApiBaseUrl()}/documents/upload`;
 
-    const response = await axios.post<DocumentExtractResponse>(
-      `${API_BASE_URL}/documents/upload`,
-      formData,
-      {
-        headers: {
-          ...headers,
-          'Content-Type': 'multipart/form-data',
-        },
-      }
-    );
-    return response.data;
+    try {
+      // Note: Do NOT manually specify 'Content-Type': 'multipart/form-data'.
+      // Axios and the browser automatically set the correct boundary delimiter for FormData.
+      const response = await axios.post<DocumentExtractResponse>(
+        url,
+        formData,
+        {
+          headers: {
+            ...headers,
+          },
+          timeout: 60000, // 60s timeout for document parsing
+        }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Document upload failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async analyzeContract(
@@ -53,6 +78,7 @@ export const apiClient = {
     workspaceId?: string
   ): Promise<ContractAnalysisResponse> {
     const headers = await getAuthHeaders();
+    const url = `${getApiBaseUrl()}/contract/analyze`;
 
     const payload: any = {
       file_name: fileName,
@@ -63,12 +89,17 @@ export const apiClient = {
       payload.workspace_id = workspaceId;
     }
 
-    const response = await axios.post<ContractAnalysisResponse>(
-      `${API_BASE_URL}/contract/analyze`,
-      payload,
-      { headers }
-    );
-    return response.data;
+    try {
+      const response = await axios.post<ContractAnalysisResponse>(
+        url,
+        payload,
+        { headers, timeout: 120000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Direct analysis failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async submitAnalysisJob(
@@ -85,6 +116,8 @@ export const apiClient = {
     tier_limit: number;
   }> {
     const headers = await getAuthHeaders();
+    const url = `${getApiBaseUrl()}/jobs/submit`;
+
     const payload: any = {
       file_name: fileName,
       extracted_text: extractedText,
@@ -94,12 +127,17 @@ export const apiClient = {
       payload.workspace_id = workspaceId;
     }
 
-    const response = await axios.post(
-      `${API_BASE_URL}/jobs/submit`,
-      payload,
-      { headers }
-    );
-    return response.data;
+    try {
+      const response = await axios.post(
+        url,
+        payload,
+        { headers, timeout: 30000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Job submission failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async getJobStatus(jobId: string): Promise<{
@@ -113,15 +151,23 @@ export const apiClient = {
     result?: any;
   }> {
     const headers = await getAuthHeaders();
-    const response = await axios.get(
-      `${API_BASE_URL}/jobs/${jobId}`,
-      { headers }
-    );
-    return response.data;
+    const url = `${getApiBaseUrl()}/jobs/${jobId}`;
+
+    try {
+      const response = await axios.get(
+        url,
+        { headers, timeout: 30000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Job status polling failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async chatWithContract(contractText: string, question: string, contractId?: string): Promise<ChatQueryResponse> {
     const headers = await getAuthHeaders();
+    const url = `${getApiBaseUrl()}/rag/chat`;
 
     const payload: any = {
       contract_text: contractText,
@@ -131,50 +177,83 @@ export const apiClient = {
       payload.contract_id = contractId;
     }
 
-    const response = await axios.post<ChatQueryResponse>(
-      `${API_BASE_URL}/rag/chat`,
-      payload,
-      { headers }
-    );
-    return response.data;
+    try {
+      const response = await axios.post<ChatQueryResponse>(
+        url,
+        payload,
+        { headers, timeout: 60000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] RAG chat query failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async exportDocx(reportId: string): Promise<Blob> {
     const headers = await getAuthHeaders();
+    const url = `${getApiBaseUrl()}/contract/${reportId}/export-docx`;
 
-    const response = await axios.get(
-      `${API_BASE_URL}/contract/${reportId}/export-docx`,
-      { 
-        headers,
-        responseType: 'blob' 
-      }
-    );
-    return response.data;
+    try {
+      const response = await axios.get(
+        url,
+        { 
+          headers,
+          responseType: 'blob',
+          timeout: 45000
+        }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Export DOCX failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async getHistory(): Promise<any[]> {
     const headers = await getAuthHeaders();
-    const response = await axios.get<any[]>(
-      `${API_BASE_URL}/contract/my-reports`,
-      { headers }
-    );
-    return response.data;
+    const url = `${getApiBaseUrl()}/contract/my-reports`;
+
+    try {
+      const response = await axios.get<any[]>(
+        url,
+        { headers, timeout: 15000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Fetch history failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async deleteReport(reportId: string): Promise<void> {
     const headers = await getAuthHeaders();
-    await axios.delete(
-      `${API_BASE_URL}/contract/${reportId}`,
-      { headers }
-    );
+    const url = `${getApiBaseUrl()}/contract/${reportId}`;
+
+    try {
+      await axios.delete(
+        url,
+        { headers, timeout: 15000 }
+      );
+    } catch (err: any) {
+      console.error(`[API Client] Delete report failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async deleteAccount(): Promise<void> {
     const headers = await getAuthHeaders();
-    await axios.delete(
-      `${API_BASE_URL}/contract/delete-account`,
-      { headers }
-    );
+    const url = `${getApiBaseUrl()}/contract/delete-account`;
+
+    try {
+      await axios.delete(
+        url,
+        { headers, timeout: 20000 }
+      );
+    } catch (err: any) {
+      console.error(`[API Client] Delete account failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async createRazorpayOrder(planTier: 'solo' | 'team'): Promise<{
@@ -185,12 +264,19 @@ export const apiClient = {
     key_id: string;
   }> {
     const headers = await getAuthHeaders();
-    const response = await axios.post(
-      `${API_BASE_URL}/payments/razorpay/create-order`,
-      { plan_tier: planTier },
-      { headers }
-    );
-    return response.data;
+    const url = `${getApiBaseUrl()}/payments/razorpay/create-order`;
+
+    try {
+      const response = await axios.post(
+        url,
+        { plan_tier: planTier },
+        { headers, timeout: 20000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Create Razorpay order failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 
   async verifyRazorpayCheckout(data: {
@@ -205,11 +291,18 @@ export const apiClient = {
     message?: string;
   }> {
     const headers = await getAuthHeaders();
-    const response = await axios.post(
-      `${API_BASE_URL}/payments/razorpay/verify-checkout`,
-      data,
-      { headers }
-    );
-    return response.data;
+    const url = `${getApiBaseUrl()}/payments/razorpay/verify-checkout`;
+
+    try {
+      const response = await axios.post(
+        url,
+        data,
+        { headers, timeout: 20000 }
+      );
+      return response.data;
+    } catch (err: any) {
+      console.error(`[API Client] Verify checkout failed to ${url}:`, err.message, err.response?.data || err);
+      throw err;
+    }
   },
 };

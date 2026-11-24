@@ -162,7 +162,7 @@ class SharedRateLimiter:
     def _get_redis(self):
         if self._redis is not None:
             return self._redis
-        if not settings.REDIS_URL:
+        if not settings.REDIS_URL or "YOUR_UPSTASH_PASSWORD" in settings.REDIS_URL:
             return None
         try:
             import redis

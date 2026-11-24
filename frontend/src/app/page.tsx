@@ -6,18 +6,16 @@ import { SplitView } from '@/components/review/SplitView';
 import { PaymentModal } from '@/components/pricing/PaymentModal';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { AuthModal } from '@/components/auth/AuthModal';
-import { TermsAcceptanceModal } from '@/components/auth/TermsAcceptanceModal';
 import { GlobalBackgroundCanvas } from '@/components/ui/GlobalBackgroundCanvas';
 import { ContractAnalysisResponse } from '@/types/contract';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
-import { CURRENT_LEGAL_VERSION } from '@/lib/constants';
 import { apiClient } from '@/lib/api-client';
 import { Shield, Sparkles, Scale, FileSearch, CreditCard, Sun, Moon, LogOut, User as UserIcon, Loader2, Settings, Lock, FileText, Clock, ArrowUpRight, History, Download, Search, Plus, Zap, CheckCircle2, FileCode, Layers, ArrowRight, Rocket, Trash2 } from 'lucide-react';
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
-  const { user, profile, logout, refreshProfile, loading, acceptTermsAndPrivacy } = useAuth();
+  const { user, profile, logout, refreshProfile, loading } = useAuth();
   const isDark = theme === 'dark';
 
   const [activeTab, setActiveTab] = useState<'analyzer' | 'history'>('analyzer');
@@ -30,10 +28,6 @@ export default function Home() {
   const [historySearchQuery, setHistorySearchQuery] = useState('');
 
   const dropzoneRef = useRef<HTMLDivElement>(null);
-
-  // Check if logged-in user needs to accept / re-accept Terms of Service & Privacy Policy
-  const needsTermsAcceptance = Boolean(user && profile && profile.tos_accepted_version !== CURRENT_LEGAL_VERSION);
-  const isUpdateNotice = Boolean(user && profile && profile.tos_accepted_version && profile.tos_accepted_version !== CURRENT_LEGAL_VERSION);
 
   // Automatically close Auth modal upon successful login / signup
   useEffect(() => {
@@ -161,16 +155,10 @@ export default function Home() {
       {/* PERSISTENT GLOBAL BACKGROUND GRAPHIC CANVAS */}
       <GlobalBackgroundCanvas />
 
-      {/* Payment, Settings, Auth, and Mandatory Legal Modals */}
+      {/* Payment, Settings, and Auth Modals */}
       <PaymentModal isOpen={isPaymentOpen} onClose={() => setIsPaymentOpen(false)} />
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
-      <TermsAcceptanceModal
-        isOpen={needsTermsAcceptance}
-        onAccept={acceptTermsAndPrivacy}
-        isUpdateNotice={isUpdateNotice}
-        allowClose={false}
-      />
 
       {/* Navigation Header */}
       <header className={`border-b backdrop-blur-xl sticky top-0 z-50 transition-colors relative ${isDark ? 'border-slate-800/80 bg-slate-950/80' : 'border-slate-200 bg-white/80'

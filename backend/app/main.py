@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
             worker_daemon = SupervisedWorkerDaemon(
                 concurrency_limit=settings.WORKER_CONCURRENCY,
                 idle_sleep_minutes=settings.WORKER_IDLE_SLEEP_MINUTES,
+                idle_poll_seconds=settings.WORKER_IDLE_POLL_SECONDS,
                 handle_signals=False
             )
             worker_task = asyncio.create_task(worker_daemon.run(), name="lifespan_worker_daemon")
@@ -64,10 +65,11 @@ app.add_middleware(
     max_requests_per_minute=settings.MAX_REQUESTS_PER_MINUTE_PER_IP
 )
 
-# CORS setup for decoupled Next.js frontend
+# CORS setup for decoupled Next.js frontend (Supports production domain and any localhost/127.0.0.1 port)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

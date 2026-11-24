@@ -1,5 +1,8 @@
+import time
+import hashlib
+import asyncio
 from fastapi import Header, HTTPException, status
-from typing import Optional
+from typing import Optional, Dict, Tuple
 from pydantic import BaseModel
 from supabase import create_client, Client
 from app.core.config import settings
@@ -16,6 +19,26 @@ supabase_anon: Optional[Client] = (
     else None
 )
 supabase_client: Optional[Client] = supabase_admin or supabase_anon
+
+# In-memory TTL cache for verified JWT tokens (60 seconds TTL)
+# Eliminates redundant network round-trips to Supabase GoTrue Auth during frequent status polling
+_TOKEN_CACHE: Dict[str, Tuple['AuthenticatedUser', float]] = {}
+_TOKEN_CACHE_TTL_SECONDS = 60.0
+
+def _get_cached_user(token: str) -> Optional['AuthenticatedUser']:
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    entry = _TOKEN_CACHE.get(token_hash)
+    if entry:
+        user, expiry = entry
+        if time.time() < expiry:
+            return user
+        else:
+            _TOKEN_CACHE.pop(token_hash, None)
+    return None
+
+def _cache_user(token: str, user: 'AuthenticatedUser'):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    _TOKEN_CACHE[token_hash] = (user, time.time() + _TOKEN_CACHE_TTL_SECONDS)
 
 class DemoUser(BaseModel):
     id: str = "demo-user-id"
@@ -59,6 +82,11 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Authe
             headers={"WWW-Authenticate": "Bearer"}
         )
 
+    # Fast path: check in-memory cache for recently verified token
+    cached_user = _get_cached_user(token)
+    if cached_user:
+        return cached_user
+
     client_to_use = supabase_admin or supabase_anon
     if not client_to_use:
         # If database/auth client cannot be initialized
@@ -70,7 +98,8 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Authe
         )
 
     try:
-        user_response = client_to_use.auth.get_user(token)
+        # Run blocking Supabase network call in worker threadpool to avoid event loop starvation
+        user_response = await asyncio.to_thread(client_to_use.auth.get_user, token)
         if user_response and hasattr(user_response, 'user') and user_response.user:
             u = user_response.user
             user_id = getattr(u, 'id', None)
@@ -81,7 +110,9 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Authe
                     detail="Authentication token did not contain a valid user identity.",
                     headers={"WWW-Authenticate": "Bearer"}
                 )
-            return AuthenticatedUser(id=str(user_id), email=user_email)
+            auth_user = AuthenticatedUser(id=str(user_id), email=user_email)
+            _cache_user(token, auth_user)
+            return auth_user
         
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -282,3 +282,57 @@ def test_month_boundary_transition():
     # November data is preserved
     assert db.budget_periods[("global", "2026-11")]["actual_spend_microdollars"] == 80_000
     assert db.budget_periods[("global", "2026-12")]["reserved_spend_microdollars"] == 50_000
+
+
+def test_gemini_tier_pricing_rates():
+    """Assert accurate microdollar pricing rates for gemini primary and fallback models and embeddings."""
+    assert "gemini-3.5-flash-lite" in MODEL_PRICING
+    assert "gemini-3-flash-preview" in MODEL_PRICING
+    assert "gemini-3.6-flash" in MODEL_PRICING
+    assert "gemini-3.1-flash-lite" in MODEL_PRICING
+    assert "gemini-embedding-2" in MODEL_PRICING
+    assert "gemini-embedding-001" in MODEL_PRICING
+
+    # gemini-3.5-flash-lite: $0.075 / 1M in, $0.30 / 1M out
+    lite = MODEL_PRICING["gemini-3.5-flash-lite"]
+    assert lite["input_microdollars_per_token"] == 0.075
+    assert lite["output_microdollars_per_token"] == 0.30
+
+    # gemini-3-flash-preview: $0.10 / 1M in, $0.40 / 1M out
+    prev = MODEL_PRICING["gemini-3-flash-preview"]
+    assert prev["input_microdollars_per_token"] == 0.10
+    assert prev["output_microdollars_per_token"] == 0.40
+
+    # gemini-3.6-flash: $0.15 / 1M in, $0.60 / 1M out
+    flash = MODEL_PRICING["gemini-3.6-flash"]
+    assert flash["input_microdollars_per_token"] == 0.15
+    assert flash["output_microdollars_per_token"] == 0.60
+
+    # gemini-3.1-flash-lite: $0.075 / 1M in, $0.30 / 1M out
+    flite = MODEL_PRICING["gemini-3.1-flash-lite"]
+    assert flite["input_microdollars_per_token"] == 0.075
+    assert flite["output_microdollars_per_token"] == 0.30
+
+    # gemini-embedding-2 & gemini-embedding-001: $0.02 / 1M in
+    assert MODEL_PRICING["gemini-embedding-2"]["input_microdollars_per_token"] == 0.02
+    assert MODEL_PRICING["gemini-embedding-001"]["input_microdollars_per_token"] == 0.02
+
+    # Verify actual calculation: 10,000 in, 1,000 out on gemini-3.5-flash-lite
+    cost_lite = AIBudgetService.calculate_actual_cost_microdollars("gemini-3.5-flash-lite", 10_000, 1_000)
+    assert cost_lite == 1050
+
+    # 10,000 in, 1,000 out on gemini-3-flash-preview
+    cost_prev = AIBudgetService.calculate_actual_cost_microdollars("gemini-3-flash-preview", 10_000, 1_000)
+    assert cost_prev == 1400
+
+    # 10,000 in, 1,000 out on gemini-3.6-flash
+    cost_flash = AIBudgetService.calculate_actual_cost_microdollars("gemini-3.6-flash", 10_000, 1_000)
+    assert cost_flash == 2100
+
+    # 10,000 in, 1,000 out on gemini-3.1-flash-lite
+    cost_flite = AIBudgetService.calculate_actual_cost_microdollars("gemini-3.1-flash-lite", 10_000, 1_000)
+    assert cost_flite == 1050
+
+    # 10,000 in on gemini-embedding-001
+    cost_emb001 = AIBudgetService.calculate_actual_cost_microdollars("gemini-embedding-001", 10_000, 0)
+    assert cost_emb001 == 200

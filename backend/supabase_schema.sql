@@ -91,6 +91,17 @@ BEGIN
   ) THEN
     ALTER TABLE public.quota_reservations ADD CONSTRAINT uq_quota_reservations_audit_id UNIQUE (audit_id);
   END IF;
+
+  -- Ensure check constraint permits 'committed'
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint 
+    WHERE conname = 'quota_reservations_status_check' 
+      AND conrelid = 'public.quota_reservations'::regclass
+  ) THEN
+    ALTER TABLE public.quota_reservations DROP CONSTRAINT quota_reservations_status_check;
+  END IF;
+  ALTER TABLE public.quota_reservations ADD CONSTRAINT quota_reservations_status_check 
+    CHECK (status IN ('reserved', 'completed', 'committed', 'released'));
 EXCEPTION WHEN OTHERS THEN
   NULL;
 END $$;

@@ -48,6 +48,8 @@ class JobWorker:
         workspace_id = job_data.get("workspace_id")
         retain_audit = job_data.get("retain_audit", True)
         extracted_text = job_data.get("extracted_text") or ""
+        tier = job_data.get("tier") or self._resolve_user_tier(user_id, workspace_id)
+        logger.info(f"Executing job {job_id} for user {user_id} with subscription tier='{tier}'")
 
         if not extracted_text.strip():
             self._fail_job(job_id, token, "Extracted text was empty")
@@ -90,7 +92,7 @@ class JobWorker:
 
             # Run analysis in threadpool to avoid blocking async event loop
             result = await asyncio.to_thread(
-                self.analyzer.analyze_clauses, file_name, extracted_text, clauses
+                self.analyzer.analyze_clauses, file_name, extracted_text, clauses, tier
             )
 
             report_id = None
@@ -143,21 +145,26 @@ class JobWorker:
                 return True
         except Exception as e:
             raw_err = str(e)
-            logger.error(f"Job {job_id} failed with error: {raw_err}")
+            logger.error(f"Job {job_id} failed with error: {raw_err}", exc_info=True)
             
             # Map into clean, user-facing error messages without leaking internals
             if "budget" in raw_err.lower():
                 user_msg = "Monthly AI budget limit reached. Quota has been refunded to your account."
-            elif "incomplete" in raw_err.lower() or "malformed" in raw_err.lower() or "lacked valid" in raw_err.lower():
+            elif "incomplete" in raw_err.lower() or "malformed" in raw_err.lower() or "lacked valid" in raw_err.lower() or "parseable" in raw_err.lower():
                 user_msg = "Contract analysis encountered malformed model output. Quota has been refunded. Please retry."
             elif "rate_limit" in raw_err.lower() or "429" in raw_err:
                 user_msg = "AI provider capacity limit reached. Quota has been refunded. Please retry in 1 minute."
+            elif "503" in raw_err or "unavailable" in raw_err.lower() or "high demand" in raw_err.lower():
+                user_msg = "AI model is currently experiencing high demand. Quota has been refunded. Please retry in a few moments."
             elif "timeout" in raw_err.lower() or "timed out" in raw_err.lower():
                 user_msg = "AI analysis request timed out. Quota has been refunded. Please retry."
             elif "circuit breaker" in raw_err.lower() or "paused" in raw_err.lower():
                 user_msg = "AI analysis is currently paused for maintenance. Quota has been refunded."
             else:
                 user_msg = "We were unable to complete analysis on this document. Quota has been refunded to your account."
+
+            if settings.ENVIRONMENT.lower() != "production":
+                user_msg = f"{user_msg} [Diagnostic: {raw_err}]"
 
             self._fail_job(job_id, token, user_msg)
             return False
@@ -205,6 +212,36 @@ class JobWorker:
             return True
         else:
             return loop.run_until_complete(self.execute_job(job_data))
+
+    def _resolve_user_tier(self, user_id: str, workspace_id: Optional[str] = None) -> str:
+        """Resolves user or pooled team workspace subscription tier, checking expiration."""
+        if not self.supabase:
+            return "free"
+        try:
+            target_user_id = user_id
+            if workspace_id:
+                ws_res = self.supabase.table("workspaces").select("owner_id").eq("id", workspace_id).execute()
+                if ws_res.data and ws_res.data[0].get("owner_id"):
+                    target_user_id = ws_res.data[0]["owner_id"]
+
+            prof_res = self.supabase.table("profiles").select("subscription_tier, subscription_expires_at").eq("id", target_user_id).execute()
+            if prof_res.data:
+                profile = prof_res.data[0] if isinstance(prof_res.data, list) else prof_res.data
+                if isinstance(profile, dict):
+                    user_tier = (profile.get("subscription_tier") or "free").lower().strip()
+                    expires_at_str = profile.get("subscription_expires_at")
+                    if user_tier != "free" and expires_at_str:
+                        from datetime import datetime, timezone
+                        try:
+                            exp = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
+                            if datetime.now(timezone.utc) > exp:
+                                return "free"
+                        except Exception:
+                            pass
+                    return user_tier
+        except Exception as e:
+            logger.warning(f"Error resolving subscription tier for user {user_id}: {e}")
+        return "free"
 
     def _touch_heartbeat(self, job_id: str, token: int) -> bool:
         """Touches heartbeat timestamp in database to prevent active long jobs from getting reclaimed."""

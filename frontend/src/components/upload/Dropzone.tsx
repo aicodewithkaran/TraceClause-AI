@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { UploadCloud, FileText, AlertCircle, Sparkles, ShieldCheck } from 'lucide-react';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, getApiBaseUrl } from '@/lib/api-client';
 import { ContractAnalysisResponse } from '@/types/contract';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -49,45 +49,65 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onAnalysisComplete }) => {
         let completed = false;
         const startTime = Date.now();
         const maxWaitMs = 180000; // 3 minute timeout safety
+        let consecutiveErrors = 0;
 
         while (!completed && Date.now() - startTime < maxWaitMs) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          const jobStatus = await apiClient.getJobStatus(jobRes.job_id);
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+          try {
+            const jobStatus = await apiClient.getJobStatus(jobRes.job_id);
+            consecutiveErrors = 0;
 
-          if (jobStatus.status === 'processing') {
-            const currentPct = jobStatus.progress_percent || 40;
-            setProgress(Math.max(35, currentPct));
-            if (jobStatus.stage_message) {
-              setStatusMessage(jobStatus.stage_message);
+            if (jobStatus.status === 'processing') {
+              const currentPct = jobStatus.progress_percent || 40;
+              setProgress(Math.max(35, currentPct));
+              if (jobStatus.stage_message) {
+                setStatusMessage(jobStatus.stage_message);
+              }
+            } else if (jobStatus.status === 'completed') {
+              setProgress(100);
+              setStatusMessage('Audit complete! Opening analysis...');
+              completed = true;
+
+              const resData = jobStatus.result || {};
+              const summary = typeof resData.summary_json === 'string'
+                ? JSON.parse(resData.summary_json)
+                : resData.summary_json || {
+                    total_clauses: 0,
+                    high_risks: 0,
+                    medium_risks: 0,
+                    low_risks: 0,
+                    overall_risk_score: 'LOW RISK'
+                  };
+              const clauses = typeof resData.clauses_json === 'string'
+                ? JSON.parse(resData.clauses_json)
+                : resData.clauses_json || [];
+
+              onAnalysisComplete({
+                file_name: extractRes.filename,
+                extracted_text: extractRes.extracted_text,
+                summary,
+                clauses,
+              });
+              return;
+            } else if (jobStatus.status === 'failed' || jobStatus.status === 'cancelled') {
+              const failErr = new Error(jobStatus.error_message || 'Contract analysis job failed. Please try again.');
+              (failErr as any).isJobFailure = true;
+              throw failErr;
             }
-          } else if (jobStatus.status === 'completed') {
-            setProgress(100);
-            setStatusMessage('Audit complete! Opening analysis...');
-            completed = true;
-
-            const resData = jobStatus.result || {};
-            const summary = typeof resData.summary_json === 'string'
-              ? JSON.parse(resData.summary_json)
-              : resData.summary_json || {
-                  total_clauses: 0,
-                  high_risks: 0,
-                  medium_risks: 0,
-                  low_risks: 0,
-                  overall_risk_score: 'LOW RISK'
-                };
-            const clauses = typeof resData.clauses_json === 'string'
-              ? JSON.parse(resData.clauses_json)
-              : resData.clauses_json || [];
-
-            onAnalysisComplete({
-              file_name: extractRes.filename,
-              extracted_text: extractRes.extracted_text,
-              summary,
-              clauses,
-            });
-            return;
-          } else if (jobStatus.status === 'failed' || jobStatus.status === 'cancelled') {
-            throw new Error(jobStatus.error_message || 'Contract analysis job failed. Please try again.');
+          } catch (pollErr: any) {
+            // If the job explicitly reported failure, fail immediately without counting as network error
+            if (pollErr?.isJobFailure || (pollErr?.message && (
+              pollErr.message.includes('Contract analysis') || 
+              pollErr.message.includes('We were unable') ||
+              pollErr.message.includes('Quota has been refunded')
+            ))) {
+              throw pollErr;
+            }
+            consecutiveErrors++;
+            console.warn(`[Polling] Transient status polling issue (${consecutiveErrors}/5):`, pollErr?.message || pollErr);
+            if (consecutiveErrors >= 5) {
+              throw new Error(`Lost connection to analysis worker: ${pollErr?.message || 'Server did not respond'}`);
+            }
           }
         }
 
@@ -111,12 +131,21 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onAnalysisComplete }) => {
         }
       }
     } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { detail?: string } }; message?: string };
-      setError(
-        apiErr?.response?.data?.detail ||
-        apiErr?.message ||
-        'Failed to process contract. Please verify backend status.'
-      );
+      const apiErr = err as { 
+        response?: { data?: { detail?: string }; status?: number }; 
+        message?: string;
+        code?: string;
+      };
+      console.error('[Dropzone Error]', err);
+      let errorMsg = 'Failed to process contract. Please verify backend status.';
+      if (apiErr?.response?.data?.detail) {
+        errorMsg = apiErr.response.data.detail;
+      } else if (apiErr?.message === 'Network Error' || apiErr?.code === 'ERR_NETWORK') {
+        errorMsg = `Network Error: Unable to connect to backend at ${getApiBaseUrl()}. Please verify the backend is running on http://localhost:8000.`;
+      } else if (apiErr?.message) {
+        errorMsg = apiErr.message;
+      }
+      setError(errorMsg);
     } finally {
       setLoading(false);
       setStatusMessage(null);

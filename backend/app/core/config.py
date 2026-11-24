@@ -79,15 +79,20 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = ""
     ANTHROPIC_API_KEY: Optional[str] = ""
     
-    # Default LLM model names
+    # Default LLM model names & Gemini Tier-Based Routing & Fallbacks
     OPENAI_MODEL: str = "gpt-4o"
-    GEMINI_MODEL: str = "gemini-1.5-pro"
+    GEMINI_FREE_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FREE_FALLBACK_MODEL: str = "gemini-3-flash-preview"
+    GEMINI_PAID_MODEL: str = "gemini-3.6-flash"
+    GEMINI_PAID_FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
+    GEMINI_MODEL: Optional[str] = None  # Optional explicit override for testing or manual pinning
     ANTHROPIC_MODEL: str = "claude-3-5-sonnet-20240620"
     
-    # Dual Embedding Engine Options: "openai", "gemini", or auto-detect
-    EMBEDDING_PROVIDER: Optional[str] = ""
+    # Embedding Engine Options (Pure Gemini 1536-dimensional L2-normalized embeddings)
+    EMBEDDING_PROVIDER: Optional[str] = "gemini"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
-    GEMINI_EMBEDDING_MODEL: str = "models/text-embedding-004"
+    GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-2"
+    GEMINI_EMBEDDING_FALLBACK_MODEL: str = "gemini-embedding-001"
 
     # Supabase Database & Auth Keys
     SUPABASE_URL: Optional[str] = ""
@@ -115,6 +120,7 @@ class Settings(BaseSettings):
     # Worker Process Architecture & Serverless Sleep Management
     RUN_WORKER_IN_PROCESS: bool = True
     WORKER_IDLE_SLEEP_MINUTES: int = 15
+    WORKER_IDLE_POLL_SECONDS: int = 300
 
     # Document Upload Hardening Limits
     MAX_UPLOAD_SIZE_MB: int = 15
