@@ -1,5 +1,5 @@
 # SECTION 1: SYSTEM OVERVIEW & ARCHITECTURAL EVOLUTION
-* **High-Level Purpose**: TraceClause AI v2 API Contract & Governance specifies all REST endpoints, request/response payload definitions, 50-item batching limits, live quota tracking metrics, and subscription rate-limiting policies.
+* **High-Level Purpose**: TraceClause AI v2 API Contract & Governance specifies all REST endpoints, request/response payload definitions, 8-item batching limits, live quota tracking metrics, and subscription rate-limiting policies.
 * **Module Matrix (Version History)**:
 
 | API & Governance Feature | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
@@ -18,12 +18,12 @@
 
 ### Component: REST API Endpoint & Token Governance Matrix
 
-* **Functional Description**: Governs all incoming HTTP endpoints, payload validations, 50-item request batching, feature entitlement authorization middleware, live quota limits, and multi-provider token allocations.
+* **Functional Description**: Governs all incoming HTTP endpoints, payload validations, 8-item request batching, feature entitlement authorization middleware, live quota limits, and multi-provider token allocations.
 * **Technical Specs & Capabilities**:
   - **Base API URL**: `/api/v1`
   - **Auth Scheme**: HTTP Bearer Header (`Authorization: Bearer <supabase_access_token>`).
   - **Authorization Middleware**: `require_feature(feature_name)` enforces tier permissions and returns `HTTP 403 Forbidden` if user subscription is insufficient.
-  - **Batching Governance**: Limits LLM inference and embedding generation to groups of up to 50 clauses (`BATCH_SIZE = 50`).
+  - **Batching Governance**: Limits LLM inference and embedding generation to groups of up to 50 clauses (`BATCH_SIZE = 8`).
 
 * **Detailed Input/Output Data Dictionary**:
 
@@ -67,9 +67,9 @@
 * **Under-the-Hood Logic & Computations**:
   1. **Feature Guard**: `require_feature` checks user's `subscription_tier` against allowed capability sets (`rag_interactive_chat`, `docx_export`, `workspace_management`, `custom_playbook_rules`).
   2. **Live Quota Check**: Checks `lifetime_free_audits_used` for Free users (hard limit 3), and `monthly_quota_used` for Solo (20/mo) and Team (100/mo pooled). Throws `429` if exceeded.
-  3. **Batched LLM Execution**: Partitions extracted clauses into batches of 50 (`BATCH_SIZE = 50`) and executes a single LLM API call per batch across auto-selected provider (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`).
+  3. **Batched LLM Execution**: Partitions extracted clauses into batches of 50 (`BATCH_SIZE = 8`) and executes a single LLM API call per batch across auto-selected provider (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`).
   4. **Audit Vault Storage**: Saves output JSON into `public.contract_reports` via `UserIsolationService.save_user_report`.
-  5. **Native 1536 Vector Storage**: Requests native 1536-dim embeddings in 50-item batches via `gemini-embedding-001` or OpenAI `text-embedding-3-small` and saves to `public.contract_embeddings`.
+  5. **Native 1536 Vector Storage**: Requests native 1536-dim embeddings in 8-item batches via `gemini-embedding-001` or OpenAI `text-embedding-3-small` and saves to `public.contract_embeddings`.
 
 * **Complete Error Handling & Self-Healing Registry**:
 

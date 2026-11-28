@@ -50,3 +50,11 @@ out/
 sample_contracts/
 /sample_contracts
 
+# Documentation & Non-Tech Files
+*.md
+docs/
+/*.pdf
+*.docx
+*.doc
+
+

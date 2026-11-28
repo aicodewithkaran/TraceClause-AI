@@ -1,7 +1,7 @@
 # 11-database-schema-vector-storage-deep-dive.md
 
 # SECTION 1: SYSTEM OVERVIEW & ARCHITECTURAL EVOLUTION
-* **High-Level Purpose**: TraceClause AI v2 is a commercial contract risk analyzer, Audit Vault history viewer, and interactive RAG platform. It parses PDF/Word contracts in RAM, extracts structured legal clauses, generates AI redline counter-language in 50-clause batches, tracks live quotas, persists contract report history in Supabase (`contract_reports`), and stores vector embeddings in Supabase (`pgvector`).
+* **High-Level Purpose**: TraceClause AI v2 is a commercial contract risk analyzer, Audit Vault history viewer, and interactive RAG platform. It parses PDF/Word contracts in RAM, extracts structured legal clauses, generates AI redline counter-language in 8-clause batches, tracks live quotas, persists contract report history in Supabase (`contract_reports`), and stores vector embeddings in Supabase (`pgvector`).
 * **Module Matrix (Version History)**:
 
 | Feature / Capability | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
@@ -10,7 +10,7 @@
 | **Audit Vault Storage** | None | `contract_reports` table for historical audit reports |
 | **Multi-Seat Workspaces** | None | `workspaces` & `workspace_members` tables (4 seats on Team plan) |
 | **User Data Isolation** | Global / Unauthenticated | Supabase Auth JWT + Row-Level Security (RLS) + Admin Service Role Key Bypass (`SUPABASE_SERVICE_ROLE_KEY`) |
-| **Embedding Engine** | Single-Provider OpenAI (1536-dim) | Dual Engine: OpenAI (1536-dim) + Gemini `gemini-embedding-001` (Native 1536-dim via MRL, 50-item batches) |
+| **Embedding Engine** | Single-Provider OpenAI (1536-dim) | Dual Engine: OpenAI (1536-dim) + Gemini `gemini-embedding-001` (Native 1536-dim via MRL, 8-item batches) |
 | **File Storage** | Temporary Disk Retention | Zero File Storage (RAM-only extraction, auto-purged) |
 | **Quota Matrix** | Uncapped | Live Tiered Matrix: Free (3 lifetime audits), Solo (20/mo), Team (100/mo pooled with 30-day reset) |
 
@@ -85,7 +85,7 @@
 * **Under-the-Hood Logic & Computations**:
   1. **User Profile & Workspace Provisioning**: When a user subscribes to Team tier, `PaymentService` creates a `workspaces` record (4 seats) and inserts the owner into `workspace_members`.
   2. **Audit Vault Storage**: `UserIsolationService.save_user_report` inserts summary metadata and redlines into `public.contract_reports` using the Admin `SUPABASE_SERVICE_ROLE_KEY` client to bypass client RLS restrictions safely.
-  3. **Native 1536 Vector Generation**: Chunks are embedded in 50-item batches via `gemini-embedding-001` with `output_dimensionality=1536` or OpenAI `text-embedding-3-small`. Vector length assertion `len(embedding) == 1536` ensures dimensional integrity without zero-padding.
+  3. **Native 1536 Vector Generation**: Chunks are embedded in 8-item batches via `gemini-embedding-001` with `output_dimensionality=1536` or OpenAI `text-embedding-3-small`. Vector length assertion `len(embedding) == 1536` ensures dimensional integrity without zero-padding.
   4. **Workspace RLS Sharing**: Row Level Security policies permit workspace members to query reports and vector embeddings associated with their shared `workspace_id`.
 
 * **Complete Error Handling & Self-Healing Registry**:

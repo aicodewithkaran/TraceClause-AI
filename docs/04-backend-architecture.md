@@ -1,12 +1,12 @@
 # SECTION 1: SYSTEM OVERVIEW & ARCHITECTURAL EVOLUTION
-* **High-Level Purpose**: TraceClause AI v2 Backend is built using Python FastAPI, providing 50-clause batched multi-LLM risk analysis (OpenAI, Gemini, Anthropic), batched dual embedding vector generation with native 1536-dim normalization, Supabase JWT user isolation, Audit Vault report history, and live tiered subscription quota enforcement.
+* **High-Level Purpose**: TraceClause AI v2 Backend is built using Python FastAPI, providing 8-clause batched multi-LLM risk analysis (OpenAI, Gemini, Anthropic), batched dual embedding vector generation with native 1536-dim normalization, Supabase JWT user isolation, Audit Vault report history, and live tiered subscription quota enforcement.
 * **Module Matrix (Version History)**:
 
 | Backend Component | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
 | :--- | :--- | :--- |
 | **Framework & Server** | FastAPI (uvicorn) | FastAPI v0.115+ (uvicorn, port 8000, Python 3.11+) |
-| **LLM Provider Service** | Single-provider OpenAI | **Batched Multi-LLM Analysis** (`llm_analyzer.py` supporting GPT-4o, Gemini 1.5 Pro, Claude 3.5 Sonnet in 50-clause batches with regex array parsing) |
-| **Embedding Engine** | Single-provider OpenAI | **Batched Dual Engine** (`vector_store.py` supporting OpenAI & Gemini `gemini-embedding-001` with native 1536-dim via MRL in 50-item batches) |
+| **LLM Provider Service** | Single-provider OpenAI | **Batched Multi-LLM Analysis** (`llm_analyzer.py` supporting GPT-4o, Gemini 3.5 Flash Lite / 3.6 Flash, Claude 3.5 Sonnet in 8-clause batches with regex array parsing) |
+| **Embedding Engine** | Single-provider OpenAI | **Batched Dual Engine** (`vector_store.py` supporting OpenAI & Gemini `gemini-embedding-001` with native 1536-dim via MRL in 8-item batches) |
 | **Audit Vault Service** | None | `UserIsolationService` (`user_isolation.py` saving and retrieving contract reports via `SUPABASE_SERVICE_ROLE_KEY`) |
 | **Export Service** | JSON preview only | Native `.docx` Exporter (`docx_exporter.py` with red strikethrough & green underline) |
 | **Security & Auth** | Unauthenticated | Supabase Auth JWT Verification (`security.py`) + Feature Entitlement Middleware (`dependencies.py` `require_feature`) + Admin Service Role Key DB access |
@@ -50,9 +50,9 @@
      - `free`: `{"risk_score_clause_extraction", "plain_english_explanations"}`
      - `solo`: `{"risk_score_clause_extraction", "plain_english_explanations", "ai_redline_generation", "docx_export", "rag_interactive_chat"}`
      - `team`: `{"risk_score_clause_extraction", "plain_english_explanations", "ai_redline_generation", "docx_export", "rag_interactive_chat", "workspace_management", "custom_playbook_rules"}`
-  3. **Batched Multi-LLM Analysis**: `LLMAnalyzer.analyze_clauses` partitions extracted clauses into batches of 50 (`BATCH_SIZE = 50`). Generates structured prompt with JSON schema and parses response via regex matcher `_extract_json_array(r'\[\s*\{.*\}\s*\]')`. Auto-detects `OPENAI_API_KEY` (`gpt-4o`), `GEMINI_API_KEY` (`gemini-1.5-pro`), or `ANTHROPIC_API_KEY` (`claude-3-5-sonnet`).
+  3. **Batched Multi-LLM Analysis**: `LLMAnalyzer.analyze_clauses` partitions extracted clauses into batches of 50 (`BATCH_SIZE = 8`). Generates structured prompt with JSON schema and parses response via regex matcher `_extract_json_array(r'\[\s*\{.*\}\s*\]')`. Auto-detects `OPENAI_API_KEY` (`gpt-4o`), `GEMINI_API_KEY` (`gemini-3.5-flash-lite / gemini-3.6-flash`), or `ANTHROPIC_API_KEY` (`claude-3-5-sonnet`).
   4. **Audit Vault History Storage**: `UserIsolationService.save_user_report` saves the contract metadata and redline JSON array into `public.contract_reports`, associated with `user_id`. `UserIsolationService.get_user_reports` fetches history for `/api/v1/contract/my-reports`.
-  5. **Batched 1536-Dim Embedding Generation**: `VectorStoreService.generate_embeddings_batch` embeds chunks in 50-item batches using `OPENAI_EMBEDDING_MODEL` (`text-embedding-3-small`) or `gemini-embedding-001` with `output_dimensionality=1536`, asserting `len(embedding) == 1536`.
+  5. **Batched 1536-Dim Embedding Generation**: `VectorStoreService.generate_embeddings_batch` embeds chunks in 8-item batches using `OPENAI_EMBEDDING_MODEL` (`text-embedding-3-small`) or `gemini-embedding-001` with `output_dimensionality=1536`, asserting `len(embedding) == 1536`.
   6. **Redline `.docx` Exporter**: `DocxExporter.generate_redline_docx(report_data)` builds Microsoft Word documents containing original clauses in strikethrough red font, counter-language recommendations in green underline font, and risk rationale callout boxes.
 
 * **Complete Error Handling & Self-Healing Registry**:

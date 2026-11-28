@@ -49,7 +49,7 @@
 
 * **Under-the-Hood Logic & Computations**:
   1. **RAM-Only File Parsing**: `upload_document` endpoint creates a `tempfile.NamedTemporaryFile`. Extraction happens in RAM, and `finally: os.remove(temp_path)` guarantees zero file retention on disk.
-  2. **Batched LLM & Embedding Engine**: Processes clauses and embeddings in batches of 50 (`BATCH_SIZE = 50`), reducing latency by up to 50x.
+  2. **Batched LLM & Embedding Engine**: Processes clauses and embeddings in batches of 50 (`BATCH_SIZE = 8`), reducing latency by up to 50x.
   3. **Audit Vault History System**: Saves analyzed contract reports into `public.contract_reports` using the Admin `SUPABASE_SERVICE_ROLE_KEY` to bypass Supabase RLS restrictions safely.
   4. **Live Tiered Quota & Workspace Matrix**: Checks user tier in Supabase `profiles` (Free: 3 lifetime total audits hard stop; Solo: 20/mo; Team: 100/mo pooled across 4 workspace seats with 30-day auto reset).
 

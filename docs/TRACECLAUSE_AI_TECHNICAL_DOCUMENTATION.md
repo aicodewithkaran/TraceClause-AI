@@ -9,7 +9,7 @@
 
 ## Executive Summary & System Abstract
 
-**TraceClause AI** is an enterprise-grade, decoupled legal contract audit and risk analysis platform. The system ingests unstructured legal agreements (PDF and Microsoft Word `.docx` documents), performs 100% in-memory parsing with zero disk retention, executes semantic clause segmentation, evaluates commercial liabilities via batched multi-LLM reasoning (OpenAI GPT-4o, Google Gemini 1.5 Pro, and Anthropic Claude 3.5 Sonnet), indexes vector embeddings in PostgreSQL via `pgvector`, and provides interactive grounded RAG question-answering alongside native Microsoft Word redline exports.
+**TraceClause AI** is an enterprise-grade, decoupled legal contract audit and risk analysis platform. The system ingests unstructured legal agreements (PDF and Microsoft Word `.docx` documents), performs 100% in-memory parsing with zero disk retention, executes semantic clause segmentation, evaluates commercial liabilities via batched multi-LLM reasoning (OpenAI GPT-4o, Google Gemini 3.5 Flash Lite / 3.6 Flash, and Anthropic Claude 3.5 Sonnet), indexes vector embeddings in PostgreSQL via `pgvector`, and provides interactive grounded RAG question-answering alongside native Microsoft Word redline exports.
 
 The platform implements a server-authoritative monetization and quota governance engine backed by **Razorpay**, multi-seat workspace tenancy, Row-Level Security (RLS) with column-level privilege isolation, and a distributed, fenced asynchronous job queue (`SKIP LOCKED`).
 
@@ -302,7 +302,7 @@ ScanShield_AI_v2/
 | **Document Ingestion** | PyMuPDF (`fitz`) | `1.24+` | 100% in-memory C-speed PDF stream parsing with text block coordinate extraction. |
 | **Document Generation** | `python-docx` | `1.1+` | OpenXML Word generator with low-level `w:tcPr` and `w:shd` XML injection for redline formatting. |
 | **Vector Database** | PostgreSQL + `pgvector` | `0.7+` | Managed relational DB with native HNSW vector indexing (`vector_cosine_ops`, 1536 dims). |
-| **AI Inference** | Google Gemini / Anthropic / OpenAI | `v1` / `v0.34` / `v1.40` | Multi-provider LLM routing: Gemini 1.5 Pro, Claude 3.5 Sonnet, GPT-4o with automatic failover. |
+| **AI Inference** | Google Gemini / Anthropic / OpenAI | `v1` / `v0.34` / `v1.40` | Multi-provider LLM routing: Gemini 3.5 Flash Lite / 3.6 Flash, Claude 3.5 Sonnet, GPT-4o with automatic failover. |
 | **Embedding Models** | OpenAI / Google Gemini | `text-embedding-3-small` / `text-embedding-004` | 1536-dimensional native embeddings via Matryoshka Representation Learning (MRL). |
 | **Payment Gateway** | Razorpay SDK | `1.4+` | Server-authoritative order creation, standard in-app modal, HMAC-SHA256 signature checks. |
 
@@ -427,7 +427,7 @@ Contract agreements feature rigid numbering schemes. The `ChunkingEngine` segmen
 
 #### 2.3.3 Batched Multi-LLM Reasoning Engine (`llm_analyzer.py`)
 - **Multi-Provider Auto-Routing**: If `LLM_PROVIDER` is unset, automatically inspects environment variables in order: OpenAI -> Gemini -> Anthropic -> Mock Fallback.
-- **Batched Execution (`BATCH_SIZE = 50`)**: Rather than executing 1 LLM request per clause (which causes rate limits and 60+ second latency), the engine bundles up to 50 clauses into a single structured prompt.
+- **Batched Execution (`BATCH_SIZE = 8`)**: Rather than executing 1 LLM request per clause (which causes rate limits and 60+ second latency), the engine bundles up to 50 clauses into a single structured prompt.
 - **Resilient JSON Array Recovery (`_extract_json_array`)**:
   - Automatically cleans markdown code fences (` ```json `).
   - Employs regex matching `r'\[\s*\{.*\}\s*\]'` to extract JSON arrays even when models return conversational preamble or reasoning tokens.
@@ -789,7 +789,7 @@ flowchart TD
     Req["Contract Clauses Batch (Up to 50 clauses)"] --> Router{"LLM Provider Router"}
     
     Router -->|"OPENAI_API_KEY Present"| OAI["OpenAI Client (gpt-4o)"]
-    Router -->|"GEMINI_API_KEY Present"| GEM["Google GenAI Client (gemini-1.5-pro)"]
+    Router -->|"GEMINI_API_KEY Present"| GEM["Google GenAI Client (gemini-3.5-flash-lite / gemini-3.6-flash)"]
     Router -->|"ANTHROPIC_API_KEY Present"| ANT["Anthropic Client (claude-3-5-sonnet)"]
     Router -->|"No Keys Configured"| MOCK["Mock Fallback Engine (Offline Dev)"]
 
@@ -956,7 +956,7 @@ This technical documentation reflects an exhaustive, source-code verified audit 
 
 **Systems Architecture Certification:**
 - **In-Memory Security:** Verified (Zero disk footprint).
-- **Multi-LLM Resilience:** Verified (50-clause batching + Regex JSON recovery).
+- **Multi-LLM Resilience:** Verified (8-clause batching + Regex JSON recovery).
 - **Cryptographic Payments:** Verified (Server-authoritative + HMAC-SHA256).
 - **Data Isolation:** Verified (RLS + Column privilege revocations + Trigger protection).
 

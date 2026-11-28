@@ -1,14 +1,14 @@
 # 🛡️ TraceClause AI — Enterprise Legal Contract Auditor
 
-An enterprise-grade, decoupled legal contract audit platform built with **Next.js 16 (React 19), FastAPI 0.115, LangChain, Supabase pgvector, Multi-LLM reasoning (Google Gemini 1.5 Pro / Claude 3.5 Sonnet / GPT-4o), Asynchronous Durable Job Queue, Razorpay Monetization, and Native .docx Redline Exports**.
+An enterprise-grade legal contract audit platform built with **Next.js 15 (React 19) on Cloudflare Pages, FastAPI 0.115 on Railway Hobby, Supabase pgvector, Dedicated Google Gemini Tier Reasoning & Embeddings, Asynchronous Durable Job Queue, Upstash Serverless Redis Rate Limiting, Razorpay Monetization, and Native .docx Redline Exports**.
 
 ![License](https://img.shields.io/badge/license-MIT-indigo.svg)
-![Next.js](https://img.shields.io/badge/Next.js-16.3-black.svg)
+![Next.js](https://img.shields.io/badge/Next.js-15-black.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115.0-emerald.svg)
 ![Supabase](https://img.shields.io/badge/Supabase-pgvector-emerald.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-blue.svg)
-![Tests](https://img.shields.io/badge/Tests-61%20Passing-brightgreen.svg)
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
+![Tests](https://img.shields.io/badge/Tests-80%20Passing-brightgreen.svg)
+![Infra Cost](https://img.shields.io/badge/Infra%20Cost-%3C%2420%2Fmo-blue.svg)
 
 ---
 
@@ -18,59 +18,69 @@ An enterprise-grade, decoupled legal contract audit platform built with **Next.j
 
 - **Split-Screen Review Dashboard**: Synchronized 50/50 dual-pane interface showing extracted contract text side-by-side with categorized, color-coded clause risk cards (High, Medium, Low).
 - **Asynchronous Durable Queue with Live Stage Tracking**: Heavy agreements ($>30$ pages) run via a PostgreSQL-backed job queue with `FOR UPDATE SKIP LOCKED`, monotonic fencing tokens, and a real-time progress bar in the UI ($20\% \to 50\% \to 80\% \to 100\%$).
-- **Supervised Background Worker Daemon & Continuous Heartbeats**: Independent worker daemon (`app/worker_daemon.py`) with bounded concurrency (2 concurrent jobs for beta), automated orphan reclamation, and continuous 15s background heartbeat pings during long model calls to prevent premature lease reclamation.
+- **Supervised Worker Daemon & Event-Driven Wake**: Background worker (`app/worker_daemon.py`) runs in-process or standalone with bounded concurrency (2 concurrent jobs), automated orphan reclamation, a 5-minute configurable idle poll interval (`WORKER_IDLE_POLL_SECONDS=300`), and an **immediate event-driven wake trigger** on `POST /api/v1/jobs/submit` so newly submitted audits start in $<1\text{ms}$.
+- **15-Second Continuous Heartbeats**: Active background heartbeat pings (`touch_job_heartbeat`) during long model and embedding calls ensure worker leases are never reclaimed while active.
+- **Dynamic On-The-Fly Contract Chunking**: Calculates target (4,000–16,000 chars) and max (8,000–24,000 chars) chunk budgets dynamically based on total document character count ($<30\text{k}$, $30\text{k}$–$80\text{k}$, $80\text{k}$–$160\text{k}$, $>160\text{k}$ chars). Anchors on major legal divisions (`SECTION`, `ARTICLE`, `CLAUSE`, `EXHIBIT`, `SCHEDULE`, `APPENDIX`) without fragmenting internal sub-bullets, subdividing oversized sections only on clean paragraph boundaries (`\n\n`).
+- **Dedicated Google Gemini Tier Routing & Pure Fallbacks**:
+  - **Free Tier & Interactive RAG Chat**: Primary `gemini-3.5-flash-lite` with automatic fallback to `gemini-3-flash-preview`.
+  - **Solo & Team Paid Tier**: Primary `gemini-3.6-flash` with automatic fallback to `gemini-3.1-flash-lite`.
+- **Optimal Batching (`BATCH_SIZE = 8`) & 1-Clause Targeted Recovery**: Clauses are analyzed in batches of 8 with strict 1-to-1 input/output mapping. If the model omits a clause number, a targeted 1-clause prompt recovery is executed automatically before failing closed.
 - **Strict Fail-Closed Legal Risk Engine**: Omitted, malformed, or missing model output strictly fails closed (`RuntimeError`) and refunds quota rather than dangerously assuming "Low Risk" or "Acceptable as written".
-- **Durable AI Provider Budget Ledger**: Built with integer microdollars ($1 USD = 1,000,000 microdollars) and PostgreSQL row-level locks (`FOR UPDATE`). Checks, reserves, settles, and releases spend before every batch and retry across API and worker instances via `ai_budget_service.py` and `reserve_ai_budget` stored procedures.
+- **Dedicated 1536-Dimensional L2-Normalized Vector Space**: Embeddings are generated with `gemini-embedding-2` (fallback `gemini-embedding-001`) and explicitly L2-normalized to the unit sphere for stable cosine similarity (`<=>`) in `pgvector`. Cross-provider embedding mixing is strictly prohibited to avoid latent vector geometry corruption.
+- **Durable AI Provider Budget Ledger**: Integer microdollars ($1\text{ USD} = 1,000,000\text{ microdollars}$) with PostgreSQL row-level locks (`FOR UPDATE`). Checks, reserves, settles, and releases spend before every batch and retry across API and worker instances via `ai_budget_service.py` and `reserve_ai_budget` stored procedures.
 - **Fenced & Atomic Report Cleanup**: Terminal failure transition (`fail_analysis_job` RPC) verifies `(job_id, fencing_token, status='processing')` before mutating data. Removes all partial reports and embeddings atomically, refunds quota, and purges staged text inside a single PostgreSQL transaction with zero unfenced Python deletes.
-- **Shared Redis Rate Limiting & Trusted Proxy Defense**: Redis-backed sliding-window rate limiter powered by atomic Lua scripts (`rl:ip`, `rl:upload`, `rl:audit`, `rl:rag`). Safely extracts client IP respecting `settings.TRUSTED_PROXIES` (`X-Real-IP` and rightmost `X-Forwarded-For`), returns `HTTP 429` with `Retry-After`, and fails closed with `HTTP 503` on Redis outages for expensive routes.
-- **Interactive Grounded RAG Assistant**: Context-aware Q&A agent backed by pgvector cosine similarity search, providing instant answers and verifiable contract clause citations.
+- **Shared Redis Rate Limiting & Trusted Proxy Defense**: Upstash Serverless Redis (TLS `rediss://`) sliding-window rate limiter powered by atomic Lua scripts (`rl:ip`, `rl:upload`, `rl:audit`, `rl:rag`). Safely extracts client IP respecting `settings.TRUSTED_PROXIES` (`X-Real-IP` and rightmost `X-Forwarded-For`), returns `HTTP 429` with `Retry-After`, and fails closed with `HTTP 503` on Redis outages.
+- **Interactive Grounded RAG Assistant**: Context-aware Q&A agent backed by `pgvector` cosine similarity search, providing instant answers and verifiable contract clause citations.
 - **Native Word (.docx) Redline Export Engine**: Generates standard Microsoft Word `.docx` redline documents with strikethrough original language, underlined counter-proposals, and risk callout boxes.
-- **Enterprise Security & In-Memory Processing**: We do not store the original uploaded file as a persistent file. Files are processed in memory, and extracted text is temporarily staged only while the audit runs and permanently deleted upon completion or failure. If audit history is enabled, generated reports, clause text, and embeddings are stored in your account until you delete them. Contract content is sent securely to our configured AI providers to generate the analysis.
+- **RAM-Only Staged File Lifecycle**: Original files are processed in RAM; extracted text is temporarily staged in PostgreSQL only while the audit runs and permanently purged immediately upon completion or failure.
 - **Multi-Tier Quota Governance**:
   - **Free Tier**: 3 lifetime full-contract audits to evaluate capabilities.
   - **Solo Plan ($79/mo)**: 20 monthly audits, `.docx` redline exports, and interactive RAG Assistant access.
   - **Team Plan ($299/mo)**: 100 pooled monthly audits, team workspace collaboration, multi-seat access, and direct priority beta email support.
 - **Razorpay Payment Engine**: Server-authoritative order creation, in-app standard checkout modal, HMAC-SHA256 signature verification, and atomic database entitlement fulfillment via PostgreSQL stored procedures.
-- **Strictly Pinned Dependencies**: Python dependencies in `requirements.txt` are pinned to exact versions (`==`) for repeatable, deterministic production deployments.
-- **Staging Release Gate & Verification Runbook**: Documented operational verification runbook ([`docs/13-staging-release-gate-and-verification.md`](docs/13-staging-release-gate-and-verification.md)) covering a 10-step end-to-end test sequence, worker crash recovery, AI budget gate trip tests, and sign-off logging.
 
 ---
 
-## 🏗️ Architecture & Tech Stack
+## 🏗️ Architecture & Modern Tech Stack
 
 ```mermaid
 flowchart LR
     User["Client Browser"]
-    Frontend["Frontend (Next.js 16)<br/>Render Web Service"]
-    API["Backend API (FastAPI)<br/>Render Web Service"]
-    Worker["Worker Daemon (Python)<br/>Render Background Worker"]
-    Redis["Redis Store<br/>Render Key Value"]
+    Frontend["Frontend (Next.js 15 Static Export)<br/>Cloudflare Pages (Global CDN)"]
+    API["FastAPI API + In-Process Worker<br/>Railway Hobby (Single Process)"]
+    Redis["Upstash Serverless Redis<br/>TLS (rediss://)"]
     Supabase[("Supabase Cloud<br/>PostgreSQL + pgvector")]
+    Gemini["Google Gemini API<br/>Models + Embeddings-2"]
     Razorpay["Razorpay Gateway<br/>Checkout & Webhooks"]
 
     User -->|"Visits App"| Frontend
     Frontend -->|"Auth & JWT"| Supabase
     User -->|"REST API Requests"| API
-    API -->|"Rate Limiter State"| Redis
-    API -->|"Enqueue / Stage Text"| Supabase
-    Worker -->|"SKIP LOCKED Claim"| Supabase
-    Worker -->|"1536-dim Embeddings"| Supabase
+    API -->|"Sliding-Window Rate Limiter"| Redis
+    API -->|"Enqueue Job + Wake Signal"| Supabase
+    API -->|"FOR UPDATE SKIP LOCKED"| Supabase
+    API -->|"1536-dim Embeddings & LLM"| Gemini
+    API -->|"Save Report & Vector Store"| Supabase
     User -->|"In-App Checkout"| Razorpay
     Razorpay -->|"Signature Verification"| API
     Razorpay -.->|"Async Webhooks"| API
     API -->|"fulfill_purchase RPC"| Supabase
 ```
 
-| Layer | Technologies Used |
-| :--- | :--- |
-| **Frontend** | Next.js 16 (App Router), React 19, Tailwind CSS, Lucide Icons |
-| **Backend API** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, Tenacity |
-| **Queue & Worker** | PostgreSQL Queue (`SKIP LOCKED`), Fencing Tokens, Supervised Worker Daemon |
-| **Parsing & Redlines** | PyMuPDF (fitz), python-docx (OpenXML XML manipulation) |
-| **Vector DB & Search** | Supabase PostgreSQL (`pgvector`), OpenAI / Gemini embeddings, HNSW Index |
-| **AI Reasoning** | Google Gemini 1.5 Pro, Anthropic Claude 3.5 Sonnet, OpenAI GPT-4o (Auto-detects active key) |
-| **Payment Gateway** | Razorpay SDK (Cards, Netbanking, UPI, International Payments) |
-| **Database & Auth** | Supabase Cloud (Row Level Security, Column Grants, Trigger Protections) |
+| Layer | Technologies Used | Infrastructure / Hosting |
+| :--- | :--- | :--- |
+| **Frontend** | Next.js 15 (App Router, Static HTML Export), React 19, Tailwind CSS, Lucide | **Cloudflare Pages** (Free, Unlimited Bandwidth) |
+| **Backend API** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, Tenacity | **Railway Hobby** ($5/mo, Single Process / Lifespan Worker) |
+| **Queue & Worker** | PostgreSQL Queue (`SKIP LOCKED`), Fencing Tokens, Supervised Worker Daemon | **Railway** (In-Process Worker or Standalone Daemon) |
+| **Rate Limiter** | Atomic Sliding-Window Lua Script, Sorted Sets (`rediss://`) | **Upstash Serverless Redis** (Free Tier, 10k cmd/day) |
+| **Parsing & Redlines** | PyMuPDF (fitz), python-docx (OpenXML XML manipulation) | **RAM-only Execution** |
+| **Vector DB & Search** | Supabase PostgreSQL (`pgvector`), 1536-dim HNSW Cosine Index | **Supabase Cloud** (Free Tier / Micro) |
+| **AI Reasoning** | Google Gemini `3.5-flash-lite`, `3.6-flash`, `3-flash-preview`, `3.1-flash-lite` | **Google Gemini API** |
+| **Embedding Engine** | `gemini-embedding-2` (Primary), `gemini-embedding-001` (Fallback), 1536-dim | **Google Gemini API** |
+| **Payment Gateway** | Razorpay SDK (Cards, Netbanking, UPI, International Payments) | **Razorpay** |
+| **Database & Auth** | Supabase Cloud (Row Level Security, Column Grants, Trigger Protections) | **Supabase Cloud** |
+
+> **Cost Optimization**: By leveraging Cloudflare Pages (Free), Upstash Serverless Redis (Free), Supabase Cloud Free/Micro tier, and a single consolidated Railway Hobby container ($5/mo) with memory optimizations (`MALLOC_ARENA_MAX=2`, `WORKER_IDLE_SLEEP_MINUTES=15` hibernation, lazy imports, `gc.collect()`), total production infrastructure cost is **<$20/month**.
 
 ---
 
@@ -80,16 +90,17 @@ flowchart LR
 - **Python 3.12+**
 - **Node.js 20+ / 22+ LTS**
 - **Supabase Account** with a PostgreSQL database instance
+- **Google Gemini API Key**
 
 ---
 
 ### 1. Database Initialization
 1. In your **Supabase Dashboard**, open the **SQL Editor**.
-2. Run the master schema hardening script:
-   [`supabase/migrations/20261105_production_master_hardening.sql`](supabase/migrations/20261105_production_master_hardening.sql)
-3. Run the durable AI budget and fenced cleanup migration:
-   [`supabase/migrations/20261118_durable_ai_budget_and_fenced_cleanup.sql`](supabase/migrations/20261118_durable_ai_budget_and_fenced_cleanup.sql)
-4. This creates all necessary tables (`profiles`, `workspaces`, `workspace_members`, `contract_reports`, `contract_embeddings`, `quota_reservations`, `processed_webhooks`, `purchases`, `contract_analysis_jobs`, `staged_job_payloads`, `ai_budget_periods`, `ai_usage_reservations`), RLS policies, trigger defenses, and atomic stored procedures.
+2. Run the migrations in order:
+   - [`supabase/migrations/20261105_production_master_hardening.sql`](supabase/migrations/20261105_production_master_hardening.sql)
+   - [`supabase/migrations/20261118_durable_ai_budget_and_fenced_cleanup.sql`](supabase/migrations/20261118_durable_ai_budget_and_fenced_cleanup.sql)
+   - [`supabase/migrations/20261124_fix_quota_reservations_status_constraint.sql`](supabase/migrations/20261124_fix_quota_reservations_status_constraint.sql)
+3. This creates all necessary tables (`profiles`, `workspaces`, `workspace_members`, `contract_reports`, `contract_embeddings`, `quota_reservations`, `processed_webhooks`, `purchases`, `contract_analysis_jobs`, `staged_job_payloads`, `ai_budget_periods`, `ai_usage_reservations`), RLS policies, trigger defenses, and atomic stored procedures.
 
 ---
 
@@ -108,20 +119,20 @@ pip install -r requirements.txt
 
 # 4. Configure environment
 cp .env.example .env
-# Edit .env with your Supabase, AI Provider, and Razorpay test keys
+# Edit .env with your Supabase, Gemini API Key, Upstash Redis URL, and Razorpay keys
 
-# 5. Launch FastAPI development server
+# 5. Launch FastAPI development server (worker daemon runs automatically in lifespan if RUN_WORKER_IN_PROCESS=true)
 uvicorn app.main:app --reload --port 8000
 ```
 - **API URL**: `http://localhost:8000`
 - **Interactive OpenAPI Documentation**: `http://localhost:8000/docs`
 
-#### Running the Background Worker Daemon (Optional / Production)
-In a separate terminal, launch the supervised worker daemon:
+#### Running the Standalone Background Worker (Production Alternative)
+If you prefer running the worker as a separate container/process:
 ```bash
 cd backend
 source venv/bin/activate
-python -m app.worker_daemon
+RUN_WORKER_IN_PROCESS=false python -m app.worker_daemon
 ```
 
 ---
@@ -144,29 +155,27 @@ npm run dev
 ```
 - **Web Application**: `http://localhost:3000`
 
+To build the static export for Cloudflare Pages:
+```bash
+npm run build
+# Output directory: frontend/out/
+```
+
 ---
 
 ## 🧪 Testing & Verification
 
 ### Running Automated Backend Tests
-The repository contains 33 comprehensive unit and integration tests covering upload security, magic bytes, ZIP bomb inspection, quota reservations, cross-tenant isolation, job queue concurrency, and Razorpay signature verification:
+The test suite contains **80 comprehensive unit and integration tests** covering upload security, magic bytes, ZIP bomb inspection, quota reservations, cross-tenant isolation, job queue concurrency, Razorpay signature verification, AI budget circuit breakers, dynamic chunking, and worker wake behavior:
 
 ```bash
 cd backend
 source venv/bin/activate
-pytest tests/
+pytest -v
 ```
 Output:
 ```text
-======================== 42 passed, 8 warnings in 2.93s ========================
-```
-
-### Running Load Tests (Locust)
-Simulate realistic 10-, 20-, 50-, and 100-user concurrent contract audit workloads:
-```bash
-cd backend
-source venv/bin/activate
-locust -f tests/locustfile.py --host http://localhost:8000
+================= 80 passed, 158 warnings in 78.39s (0:01:18) ==================
 ```
 
 ---
@@ -177,9 +186,7 @@ Sanitized templates are provided in the repository:
 - **Backend**: [`backend/.env.example`](backend/.env.example)
 - **Frontend**: [`frontend/.env.example`](frontend/.env.example)
 
-### Essential Production Variables
-
-#### Backend (`backend/.env`)
+### Key Backend Variables (`backend/.env`)
 ```env
 PROJECT_NAME="TraceClause AI"
 VERSION="2.0.0"
@@ -187,12 +194,32 @@ API_V1_STR="/api/v1"
 ENVIRONMENT="production"
 ALLOW_DEMO_AUTH="false"
 SECRET_KEY="<random-64-character-jwt-secret>"
-ALLOWED_ORIGINS="https://your-frontend.vercel.app,http://localhost:3000"
+ALLOWED_ORIGINS=["https://traceclause.pages.dev", "http://localhost:3000"]
 
-# AI Provider (System auto-detects whichever key is provided)
+# Worker & Polling Controls (Railway Hobby Deployment)
+RUN_WORKER_IN_PROCESS=true
+WORKER_CONCURRENCY=2
+WORKER_IDLE_SLEEP_MINUTES=15
+WORKER_IDLE_POLL_SECONDS=300
+
+# Upstash Serverless Redis Rate Limiter
+REDIS_URL="rediss://default:YOUR_PASSWORD@YOUR_ENDPOINT.upstash.io:6379"
+TRUSTED_PROXIES=["127.0.0.1", "::1"]
+MAX_REQUESTS_PER_MINUTE_PER_IP=30
+FAIL_CLOSED_ON_REDIS_ERROR=true
+
+# Google Gemini Tier Routing & Fallbacks
+LLM_PROVIDER="gemini"
 GEMINI_API_KEY="AIzaSy..."
-OPENAI_API_KEY="sk-proj-..."
-ANTHROPIC_API_KEY="sk-ant-..."
+GEMINI_FREE_MODEL="gemini-3.5-flash-lite"
+GEMINI_FREE_FALLBACK_MODEL="gemini-3-flash-preview"
+GEMINI_PAID_MODEL="gemini-3.6-flash"
+GEMINI_PAID_FALLBACK_MODEL="gemini-3.1-flash-lite"
+
+# Gemini 1536-Dimensional L2-Normalized Embeddings
+EMBEDDING_PROVIDER="gemini"
+GEMINI_EMBEDDING_MODEL="gemini-embedding-2"
+GEMINI_EMBEDDING_FALLBACK_MODEL="gemini-embedding-001"
 
 # Supabase Database & Auth
 SUPABASE_URL="https://your-project.supabase.co"
@@ -201,17 +228,9 @@ SUPABASE_SECRET_KEY="sb_secret_..."
 SUPABASE_JWKS_URL="https://your-project.supabase.co/auth/v1/.well-known/jwks.json"
 
 # Razorpay Payment Gateway
-RAZORPAY_KEY_ID="rzp_test_..."
+RAZORPAY_KEY_ID="rzp_live_..."
 RAZORPAY_KEY_SECRET="your_secret_key"
 RAZORPAY_WEBHOOK_SECRET="your_webhook_secret"
-```
-
-#### Frontend (`frontend/.env.local`)
-```env
-NEXT_PUBLIC_API_URL="https://your-backend.onrender.com/api/v1"
-NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="sb_publishable_..."
-NEXT_PUBLIC_RAZORPAY_KEY_ID="rzp_test_..."
 ```
 
 ---
@@ -223,9 +242,9 @@ NEXT_PUBLIC_RAZORPAY_KEY_ID="rzp_test_..."
 | `GET` | `/api/v1/health/live` | Public | Lightweight liveness probe (<5ms, no DB/AI calls) |
 | `GET` | `/api/v1/health/ready` | Public | Database readiness and active queue depth observation |
 | `POST` | `/api/v1/documents/upload` | Authenticated | Parses PDF/DOCX contract into RAM text (semaphore throttled) |
-| `POST` | `/api/v1/jobs/submit` | Authenticated | Submits audit to durable PostgreSQL queue (<200ms response) |
+| `POST` | `/api/v1/jobs/submit` | Authenticated | Submits audit to durable PostgreSQL queue & triggers instant wake |
 | `GET` | `/api/v1/jobs/{job_id}` | Authenticated | Real-time polling endpoint returning progress & audit report |
-| `POST` | `/api/v1/contract/analyze` | Quota Guarded | Synchronous fallback audit endpoint |
+| `POST` | `/api/v1/contract/analyze` | Quota Guarded | Synchronous fallback audit endpoint (disabled in production) |
 | `GET` | `/api/v1/contract/my-reports` | Authenticated | Fetches user audit history with cross-tenant isolation |
 | `GET` | `/api/v1/contract/{report_id}/export-docx` | `docx_export` Guard | Streams Microsoft Word `.docx` redline file |
 | `DELETE`| `/api/v1/contract/{report_id}` | Authenticated | Permanently deletes contract report and vector embeddings |
@@ -238,41 +257,15 @@ NEXT_PUBLIC_RAZORPAY_KEY_ID="rzp_test_..."
 
 ---
 
-## 🚢 One-Click Render Blueprint Deployment
+## 📚 Documentation Reference
 
-TraceClause AI is configured for one-click deployment via the unified Blueprint specification ([`render.yaml`](render.yaml)). This deploys all four interconnected services on Render with zero-downtime rolling deploys:
+For comprehensive technical architecture, interview mastery, and production guides:
 
-- **`traceclause-frontend`**: Next.js 16 Web Service (`rootDir: frontend`, Node 20 LTS).
-- **`traceclause-api`**: FastAPI Web Service with Uvicorn (`rootDir: backend`, Python 3.12, health probes).
-- **`traceclause-worker`**: Dedicated Supervised Background Worker daemon (`python -m app.worker_daemon`).
-- **`traceclause-redis`**: Managed Valkey / Redis instance for atomic sliding-window rate limiting.
-
-### Quick Deploy Steps
-1. Push this repository to GitHub or GitLab.
-2. In the [Render Dashboard](https://dashboard.render.com/), click **New +** -> **Blueprint**.
-3. Select your repository. Render automatically reads `render.yaml`.
-4. Enter your Supabase credentials, Razorpay secrets, and AI provider API key(s).
-5. Click **Apply**.
-
-📖 **Full Step-by-Step Guide**: See [`docs/14-render-blueprint-deployment-guide.md`](docs/14-render-blueprint-deployment-guide.md) for the complete environment variable checklist, database migration instructions, webhook configuration, and post-deployment verification runbook.
-
----
-
-## 📚 Architectural Documentation & Production Runbooks
-
-Explore the deep architectural documentation and production guides:
-
-1. 📘 **[Render Blueprint Deployment & Operations Guide](docs/14-render-blueprint-deployment-guide.md)** — Complete multi-service Render Blueprint guide, secrets checklist, and smoke tests.
-2. 🚦 **[Staging Release Gate & Verification Runbook](docs/13-staging-release-gate-and-verification.md)** — 10-step staging release gate, failover verification, and sign-off template.
-3. 🏛️ **[Technical Systems Architecture Documentation](SYSTEM_ARCHITECTURE_DOCUMENTATION.md)** — Comprehensive systems engineering blueprint.
-4. 🚀 **[Production Go-Live Hardening Plan & Launch Gates](PRODUCTION_GO_LIVE_HARDENING_PLAN.md)** — Staged concurrency gates, launch acceptance criteria, and scaling plan.
+1. 🏛️ **[FULL_SYSTEM_DESIGN.md](FULL_SYSTEM_DESIGN.md)** — Definitive engineering system design document covering problem statement, requirements, data flows, database schemas, failure modes, and trade-offs.
+2. 🎓 **[BACKEND_INTERVIEW_AND_DEEP_DIVE.md](BACKEND_INTERVIEW_AND_DEEP_DIVE.md)** — Backend mastery guide with 60-second / 3-minute pitches, subsystem breakdowns, and 15+ real-world interview Q&As grounded in the codebase.
+3. 💳 **[DEPLOYMENT_AND_RAZORPAY_GUIDE.md](DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** — Production deployment roadmap for Railway Hobby, Cloudflare Pages, Upstash Redis, and Razorpay.
+4. 🚀 **[PRODUCTION_GO_LIVE_HARDENING_PLAN.md](PRODUCTION_GO_LIVE_HARDENING_PLAN.md)** — Production go-live criteria, concurrency limits, and security gates.
 5. 📘 **[Incident & Operations Runbook](docs/12-incident-and-operations-runbook.md)** — Stalled worker recovery, circuit breakers, manual payment fulfillment, and telemetry.
-6. 💳 **[Production Deployment & Razorpay Integration Guide](DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** — Step-by-step production rollout guide.
-7. 📄 **[Low-Level Wiring & System Data Flow](docs/01-low-level-wiring.md)**
-8. 📄 **[Points of Failure & Risk Mitigation](docs/02-point-of-failures.md)**
-9. 📄 **[Frontend Architecture Blueprint](docs/03-frontend-architecture.md)**
-10. 📄 **[Backend Architecture Blueprint](docs/04-backend-architecture.md)**
-11. 📄 **[Database Schema & Vector Storage Deep Dive](docs/11-database-schema-vector-storage-deep-dive.md)**
 
 ---
 

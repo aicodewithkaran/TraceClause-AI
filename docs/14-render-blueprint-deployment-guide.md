@@ -53,7 +53,7 @@ Before creating the Blueprint on Render, ensure you have:
 2. **Supabase Project**: An active PostgreSQL instance with `pgvector` and GoTrue Authentication enabled.
 3. **Razorpay Account**: Active Test or Live API keys (`Key ID` and `Key Secret`).
 4. **AI Provider API Key**: At least one active key from:
-   - Google Gemini (`GEMINI_API_KEY`) — Recommended default (`gemini-1.5-pro` & `text-embedding-004`).
+   - Google Gemini (`GEMINI_API_KEY`) — Recommended default (`gemini-3.5-flash-lite / gemini-3.6-flash` & `text-embedding-004`).
    - Anthropic (`ANTHROPIC_API_KEY`) — (`claude-3-5-sonnet-20240620`).
    - OpenAI (`OPENAI_API_KEY`) — (`gpt-4o` & `text-embedding-3-small`).
 
@@ -140,7 +140,7 @@ Expected output: 9 rows returned.
 | `SUPABASE_KEY` | Yes | Supabase Dashboard | Project Settings -> API -> `anon` public key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase Dashboard | Project Settings -> API -> `service_role` secret |
 | `OPENAI_API_KEY` | At least 1 AI key | OpenAI Platform | Required if using OpenAI GPT-4o / embeddings |
-| `GEMINI_API_KEY` | At least 1 AI key | Google AI Studio | Required if using Gemini 1.5 Pro / embeddings |
+| `GEMINI_API_KEY` | At least 1 AI key | Google AI Studio | Required if using Gemini 3.5 Flash Lite / 3.6 Flash / embeddings |
 | `ANTHROPIC_API_KEY` | At least 1 AI key | Anthropic Console | Required if using Claude 3.5 Sonnet |
 | `RAZORPAY_KEY_ID` | Yes | Razorpay Dashboard | API Keys -> Key ID (`rzp_test_...` or `rzp_live_...`) |
 | `RAZORPAY_KEY_SECRET` | Yes | Razorpay Dashboard | API Keys -> Key Secret |
