@@ -107,6 +107,9 @@ export default function Home() {
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
       alert(err.response?.data?.detail || 'Failed to download DOCX redline report.');
+      if (err.response?.status === 403) {
+        setIsPaymentOpen(true);
+      }
     }
   };
 

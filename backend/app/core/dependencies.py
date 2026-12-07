@@ -5,7 +5,8 @@ from app.core.security import get_current_user, AuthenticatedUser, supabase_clie
 TIER_PERMISSIONS = {
     "free": {
         "risk_score_clause_extraction",
-        "plain_english_explanations"
+        "plain_english_explanations",
+        "docx_export"
     },
     "solo": {
         "risk_score_clause_extraction",

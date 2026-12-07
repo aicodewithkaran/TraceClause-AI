@@ -7,7 +7,7 @@ import razorpay
 from app.core.config import settings
 from app.core.billing_config import PLAN_CATALOG
 from app.schemas.payment import (
-    RazorpayOrderRequest, 
+    RazorpayOrderRequest,
     RazorpayOrderResponse,
     RazorpayVerifyCheckoutRequest,
     RazorpayVerifyCheckoutResponse
@@ -17,7 +17,7 @@ from supabase import create_client, Client
 class PaymentService:
     """
     Authoritative Razorpay Payment Engine:
-    - Server-controlled plan pricing and currency from PLAN_CATALOG.
+    - Server-controlled plan pricing and currency (USD) from PLAN_CATALOG.
     - Creates a server-side pending purchase record linked to the Razorpay order.
     - Double verification (signature match + direct server-to-server Razorpay API status fetch).
     - Single-transaction atomic entitlement fulfillment via PostgreSQL fulfill_purchase procedure.
@@ -41,7 +41,7 @@ class PaymentService:
     def create_razorpay_order(self, user_id: str, user_email: str, req: RazorpayOrderRequest) -> RazorpayOrderResponse:
         """
         Creates an authoritative Razorpay order.
-        Amount and currency are determined strictly on the server from PLAN_CATALOG.
+        Amount and currency (USD) are determined strictly on the server from PLAN_CATALOG.
         A pending purchase record is created in the database before returning the order.
         """
         tier = req.plan_tier.lower()
@@ -164,7 +164,7 @@ class PaymentService:
                         status="order_id_mismatch",
                         message="Payment order ID does not match checkout order."
                     )
-                
+
                 amount_cents = payment.get("amount", 0)
                 currency = payment.get("currency", "USD")
             except Exception as e:
@@ -195,12 +195,12 @@ class PaymentService:
         )
 
     def _execute_db_fulfillment(
-        self, 
-        order_id: str, 
-        payment_id: str, 
-        amount_cents: int, 
-        currency: str, 
-        event_id: Optional[str] = None, 
+        self,
+        order_id: str,
+        payment_id: str,
+        amount_cents: int,
+        currency: str,
+        event_id: Optional[str] = None,
         event_type: str = "payment.captured"
     ) -> RazorpayVerifyCheckoutResponse:
         """Invokes the atomic fulfill_purchase PostgreSQL stored procedure."""

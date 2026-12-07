@@ -1,7 +1,7 @@
 import json
 from fastapi import APIRouter, HTTPException, Request, Depends, status
 from app.schemas.payment import (
-    RazorpayOrderRequest, 
+    RazorpayOrderRequest,
     RazorpayOrderResponse,
     RazorpayVerifyCheckoutRequest,
     RazorpayVerifyCheckoutResponse,
@@ -13,6 +13,7 @@ from app.core.security import get_current_user, AuthenticatedUser
 router = APIRouter()
 payment_service = PaymentService()
 
+
 @router.post("/razorpay/create-order", response_model=RazorpayOrderResponse)
 async def create_razorpay_order(
     req: RazorpayOrderRequest,
@@ -20,7 +21,7 @@ async def create_razorpay_order(
 ):
     """
     Creates an authoritative Razorpay order.
-    The client specifies only the plan tier; price and currency are looked up on the server.
+    The client specifies only the plan tier; price and currency (USD) are looked up on the server.
     A pending purchase record is created in Supabase before the order is returned.
     """
     try:
@@ -31,6 +32,7 @@ async def create_razorpay_order(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Razorpay order creation failed: {str(e)}"
         )
+
 
 @router.post("/razorpay/verify-checkout", response_model=RazorpayVerifyCheckoutResponse)
 async def verify_checkout(
@@ -57,6 +59,7 @@ async def verify_checkout(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Checkout verification failed: {str(e)}"
         )
+
 
 @router.post("/razorpay/webhook", response_model=RazorpayWebhookResponse)
 async def razorpay_webhook(request: Request):

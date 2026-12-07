@@ -205,6 +205,14 @@ export const apiClient = {
       );
       return response.data;
     } catch (err: any) {
+      if (err.response?.data instanceof Blob) {
+        try {
+          const text = await err.response.data.text();
+          err.response.data = JSON.parse(text);
+        } catch {
+          // leave Blob intact if not JSON
+        }
+      }
       console.error(`[API Client] Export DOCX failed to ${url}:`, err.message, err.response?.data || err);
       throw err;
     }

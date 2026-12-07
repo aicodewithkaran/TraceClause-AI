@@ -28,7 +28,7 @@ def test_webhook_invalid_signature(client):
     assert "Invalid Razorpay webhook signature" in res.json()["detail"]
 
 def test_create_order_server_pricing(client, monkeypatch):
-    """Assert order creation endpoint rejects client-supplied amounts and strictly looks up price on server."""
+    """Assert order creation endpoint rejects client-supplied amounts and strictly looks up USD price on server."""
     from app.core.security import AuthenticatedUser, get_current_user
     mock_user = AuthenticatedUser(id="user-order-123", email="user@example.com")
     
@@ -57,6 +57,7 @@ def test_create_order_server_pricing(client, monkeypatch):
         res_team = client.post("/api/v1/payments/razorpay/create-order", json={"plan_tier": "team"})
         assert res_team.status_code == 200
         assert res_team.json()["amount"] == 29900  # $299.00 USD
+        assert res_team.json()["currency"] == "USD"
     finally:
         app.dependency_overrides.pop(get_current_user, None)
 
@@ -205,4 +206,3 @@ def test_webhook_cancellation_reverts_subscription_to_free(client, monkeypatch):
     assert res.status_code == 200
     assert len(updated_profiles) == 1
     assert updated_profiles[0]["subscription_tier"] == "free"
-

@@ -1,10 +1,10 @@
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any
+from typing import Optional
 
 class RazorpayOrderRequest(BaseModel):
     """
     Client specifies only the desired plan identifier.
-    Pricing, currency, and intervals are strictly looked up on the server.
+    Pricing, currency, and intervals are strictly looked up on the server (USD).
     """
     plan_tier: str = Field(..., description="solo or team")
 

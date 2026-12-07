@@ -19,4 +19,3 @@ PLAN_CATALOG = {
         "duration_days": 30
     }
 }
-
