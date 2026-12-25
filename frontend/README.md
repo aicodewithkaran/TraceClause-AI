@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TraceClause AI — Frontend
 
-## Getting Started
+Static Next.js application for **TraceClause AI**, deployed separately to **Cloudflare Pages** (`frontend/out/`).
 
-First, run the development server:
+## Verified Stack & Versions
+
+| Tool / Package | Version | Notes |
+| :--- | :--- | :--- |
+| **Node.js** | `20.18.0` (`.node-version` / CI `20`) | Next.js `16.3.4` requires `>=20.9.0`; tested locally on `v24.20.0` |
+| **Next.js** | `16.3.4` | App Router, Turbopack, `output: "export"` static build |
+| **React / React DOM** | `19.2.8` | — |
+| **TypeScript** | `5.9.3` (`^5`) | Strict typecheck via `npx tsc --noEmit` |
+| **Tailwind CSS** | `3.4.17` | PostCSS `8.5.26`, Autoprefixer `10.5.4` |
+| **Supabase Client** | `@supabase/supabase-js ^2.109.0` (installed `2.114.0`), `@supabase/ssr ^0.12.5` | Auth & session management |
+| **HTTP & UI** | `axios ^1.20.0`, `framer-motion ^13.1.1`, `lucide-react ^1.39.0`, `clsx ^2.1.1`, `tailwind-merge ^3.6.0` | — |
+| **Linting** | `eslint ^9`, `eslint-config-next 16.3.4` | — |
+
+> **Cleanup note:** `@vercel/analytics` (`^2.0.1`) and `@vercel/speed-insights` (`^2.1.0`) remain in `package.json` and `src/app/layout.tsx` from an earlier Vercel deployment; they are not used on Cloudflare Pages.
+
+## Local Development
 
 ```bash
+cd frontend
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables (`.env.local` / Cloudflare Pages)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Only `NEXT_PUBLIC_*` variables belong in the frontend. **Never** add `RAZORPAY_KEY_SECRET` or Supabase service-role secrets here.
 
-## Learn More
+| Variable | Description |
+| :--- | :--- |
+| `NEXT_PUBLIC_API_URL` | FastAPI backend base URL (local: `http://localhost:8000/api/v1`; prod: `https://<your-render-app>.onrender.com/api/v1`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public anon/publishable key |
+| `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Optional public Razorpay Key ID (`PaymentModal` also receives `key_id` from the backend order response) |
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts & Build
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | Purpose |
+| :--- | :--- |
+| `npm run dev` | Start Next.js dev server on `http://localhost:3000` |
+| `npx tsc --noEmit` | Run TypeScript typecheck |
+| `npm run lint` | Run ESLint |
+| `npm run build` / `npm run pages:build` | Generate static export in `frontend/out/` for Cloudflare Pages |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment (Cloudflare Pages)
 
-## Deploy on Vercel
+Configured via [`wrangler.jsonc`](wrangler.jsonc) (`pages_build_output_dir: "out"`), [`next.config.ts`](next.config.ts) (`output: "export"`, `images: { unoptimized: true }`), and [`public/_headers`](public/_headers).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [`../docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](../docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md) for the full deployment guide.

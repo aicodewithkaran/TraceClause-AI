@@ -4,7 +4,7 @@
 
 | Frontend Feature | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
 | :--- | :--- | :--- |
-| **Framework Engine** | Single-page HTML/React | Next.js 16 (App Router + Turbopack + Node 24) |
+| **Framework Engine** | Single-page HTML/React | Next.js `16.3.4` (App Router + Turbopack + static export for Cloudflare Pages) |
 | **Auth Experience** | None (Public access) | 70:30 USP Split Screen + Interactive 3D Parallax Graphic + **Inline `AuthModal.tsx`** |
 | **Audit Vault Viewer**| None | Live Audit History Drawer (`page.tsx` displaying saved Supabase contract reports) |
 | **Pricing & Monetization** | Single generic modal | Dark Glassmorphic B2B Modal: Solo ($79/mo) & Team ($299/mo) + **Razorpay Payment Link Integration** + Animated Strikethrough Badges |
@@ -22,8 +22,8 @@
 
 * **Functional Description**: Coordinates client-side authentication views, inline auth modal (`AuthModal.tsx`), drag-and-drop file ingestion, split-screen redline preview, Audit Vault history drawer, feature-gated component locks (RAG, Word Export, Redline Blur), 2-tier pricing checkout with Razorpay payment link integration, live quota tracking, settings modal configuration, and global ambient motion graphics.
 * **Technical Specs & Capabilities**:
-  - **Framework Stack**: Next.js 16.3, React 19, Tailwind CSS v3, Framer Motion, Lucide Icons.
-  - **Node.js Environment**: Node.js v24.20.0 LTS (`npm v11.19.0`).
+  - **Framework Stack**: Next.js `16.3.4`, React `19.2.8`, Tailwind CSS `3.4.17`, TypeScript `5.9.3`, Framer Motion `^13.1.1`, Lucide Icons `^1.39.0`.
+  - **Node.js Environment**: `.node-version` / CI pinned to Node.js `20.18.0` (Next.js `16.3.4` requires `>=20.9.0`); also verified locally on `v24.20.0`.
   - **Package Isolation**: All dependencies stored locally in `/frontend/node_modules/`.
 
 * **Detailed Input/Output Data Dictionary**:

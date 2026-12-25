@@ -4,7 +4,7 @@
 
 | Backend Component | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
 | :--- | :--- | :--- |
-| **Framework & Server** | FastAPI (uvicorn) | FastAPI v0.115+ (uvicorn, port 8000, Python 3.11+) |
+| **Framework & Server** | FastAPI (uvicorn) | FastAPI `0.141.1` (Uvicorn `0.52.4`, port 8000, Python `3.12.3`) |
 | **LLM Provider Service** | Single-provider OpenAI | **Batched Multi-LLM Analysis** (`llm_analyzer.py` supporting GPT-4o, Gemini 3.5 Flash Lite / 3.6 Flash, Claude 3.5 Sonnet in 8-clause batches with regex array parsing) |
 | **Embedding Engine** | Single-provider OpenAI | **Batched Dual Engine** (`vector_store.py` supporting OpenAI & Gemini `gemini-embedding-001` with native 1536-dim via MRL in 8-item batches) |
 | **Audit Vault Service** | None | `UserIsolationService` (`user_isolation.py` saving and retrieving contract reports via `SUPABASE_SERVICE_ROLE_KEY`) |

@@ -6,6 +6,9 @@ import {
   ChatQueryResponse 
 } from '@/types/contract';
 
+// Render Free spins down after 15m idle and takes ~45-60s to wake on the first request.
+const API_WAKE_TIMEOUT_MS = 70000;
+
 /**
  * Dynamically resolves the API base URL.
  * Automatically falls back to http://localhost:8000/api/v1 if running on localhost
@@ -17,7 +20,12 @@ export function getApiBaseUrl(): string {
     const hostname = window.location.hostname;
     const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
     if (isLocalhost) {
-      if (!envUrl || envUrl.includes('your-railway-app') || envUrl.includes('placeholder')) {
+      if (
+        !envUrl ||
+        envUrl.includes('your-render-app') ||
+        envUrl.includes('your-railway-app') ||
+        envUrl.includes('placeholder')
+      ) {
         return 'http://localhost:8000/api/v1';
       }
     }
@@ -61,7 +69,7 @@ export const apiClient = {
           headers: {
             ...headers,
           },
-          timeout: 60000, // 60s timeout for document parsing
+          timeout: API_WAKE_TIMEOUT_MS, // Tolerates Render Free cold start + document parsing
         }
       );
       return response.data;
@@ -131,7 +139,7 @@ export const apiClient = {
       const response = await axios.post(
         url,
         payload,
-        { headers, timeout: 30000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {
@@ -156,7 +164,7 @@ export const apiClient = {
     try {
       const response = await axios.get(
         url,
-        { headers, timeout: 30000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {
@@ -181,7 +189,7 @@ export const apiClient = {
       const response = await axios.post<ChatQueryResponse>(
         url,
         payload,
-        { headers, timeout: 60000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {
@@ -200,7 +208,7 @@ export const apiClient = {
         { 
           headers,
           responseType: 'blob',
-          timeout: 45000
+          timeout: API_WAKE_TIMEOUT_MS
         }
       );
       return response.data;
@@ -225,7 +233,7 @@ export const apiClient = {
     try {
       const response = await axios.get<any[]>(
         url,
-        { headers, timeout: 15000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {
@@ -241,7 +249,7 @@ export const apiClient = {
     try {
       await axios.delete(
         url,
-        { headers, timeout: 15000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
     } catch (err: any) {
       console.error(`[API Client] Delete report failed to ${url}:`, err.message, err.response?.data || err);
@@ -256,7 +264,7 @@ export const apiClient = {
     try {
       await axios.delete(
         url,
-        { headers, timeout: 20000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
     } catch (err: any) {
       console.error(`[API Client] Delete account failed to ${url}:`, err.message, err.response?.data || err);
@@ -278,7 +286,7 @@ export const apiClient = {
       const response = await axios.post(
         url,
         { plan_tier: planTier },
-        { headers, timeout: 20000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {
@@ -305,7 +313,7 @@ export const apiClient = {
       const response = await axios.post(
         url,
         data,
-        { headers, timeout: 20000 }
+        { headers, timeout: API_WAKE_TIMEOUT_MS }
       );
       return response.data;
     } catch (err: any) {

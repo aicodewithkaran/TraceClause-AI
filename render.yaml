@@ -1,0 +1,92 @@
+# ==============================================================================
+# TraceClause AI — Render Blueprint (Backend Only, Free Tier)
+# Frontend is deployed separately on Cloudflare Pages (static export: frontend/out).
+# ==============================================================================
+services:
+  - type: web
+    name: traceclause-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health/live
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PROJECT_NAME
+        value: TraceClause AI
+      - key: VERSION
+        value: 2.0.0
+      - key: API_V1_STR
+        value: /api/v1
+      - key: ALLOW_DEMO_AUTH
+        value: "false"
+      - key: ALLOW_SYNCHRONOUS_ANALYSIS
+        value: "false"
+      - key: SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false # Set to e.g. ["https://your-app.pages.dev"]
+
+      # Worker tuned for Render Free 512 MB RAM + 15 min idle spin-down
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      - key: WORKER_CONCURRENCY
+        value: "1"
+      - key: WORKER_IDLE_SLEEP_MINUTES
+        value: "15"
+      - key: WORKER_IDLE_POLL_SECONDS
+        value: "300"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+
+      # Upstash Serverless Redis + Render internal proxy CIDR
+      - key: REDIS_URL
+        sync: false
+      - key: TRUSTED_PROXIES
+        value: '["10.0.0.0/8","127.0.0.1","::1"]'
+      - key: MAX_REQUESTS_PER_MINUTE_PER_IP
+        value: "30"
+      - key: FAIL_CLOSED_ON_REDIS_ERROR
+        value: "true"
+
+      # Google Gemini tier routing & pure Gemini fallbacks
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_FREE_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FREE_FALLBACK_MODEL
+        value: gemini-3-flash-preview
+      - key: GEMINI_PAID_MODEL
+        value: gemini-3.6-flash
+      - key: GEMINI_PAID_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+
+      # Gemini 1536-dim L2-normalized embeddings
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: GEMINI_EMBEDDING_FALLBACK_MODEL
+        value: gemini-embedding-001
+
+      # Supabase Cloud DB & Auth
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        sync: false
+
+      # Razorpay (USD server-authoritative orders & HMAC webhooks)
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

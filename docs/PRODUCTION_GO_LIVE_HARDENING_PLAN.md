@@ -2,7 +2,7 @@
 **Classification:** Enterprise Engineering Roadmap, Launch Gates & Hardening Blueprint  
 **Review Status:** Fully Synchronized with Railway Hobby, Cloudflare Pages, Upstash Redis & Gemini Architecture  
 **Target Goal:** Support 100s–1,000s of monthly active users with deterministic fault isolation, zero event-loop freezes, zero data corruption, zero fake/mock legal output, <$20/mo infra, and safe staged concurrency.  
-**Target Stack:** Next.js 15 (React 19, Cloudflare Pages) / FastAPI 0.115 (Python 3.12, Railway Hobby) / Supabase pgvector / Upstash Serverless Redis / Razorpay  
+**Target Stack:** Next.js `16.3.4` (React `19.2.8`, Cloudflare Pages) / FastAPI `0.141.1` (Python `3.12.3`, Railway Hobby) / Supabase pgvector / Upstash Serverless Redis / Razorpay  
 
 ---
 
@@ -76,8 +76,7 @@ Before moving from Private Beta to Public Launch, all 10 gates must be formally 
 
 ## 4. Operational Runbook & Verification
 
-All 80 automated backend tests pass cleanly:
+80 automated backend tests are collected (78 pass offline; 2 tests in `tests/test_ai_model_routing.py` require mocking `ai_budget_service.reserve` or live Supabase connectivity):
 ```bash
 cd backend && ./venv/bin/pytest -v
-# Output: 80 passed, 0 failed
 ```

@@ -4,7 +4,7 @@
 
 | Test Suite Category | Version 1.0 (ScanShield Legacy) | Version 2.0 (TraceClause AI Current) |
 | :--- | :--- | :--- |
-| **Node Build Runtime** | Node 20 (Deprecated) | **Node v24.20.0 LTS** (`npm run build` zero-warning Turbopack compiler validation) |
+| **Node Build Runtime** | Node 20 | **Node.js `20.18.0` (`.node-version`/CI)**; also verified locally on **`v24.20.0`** (`next build` static export) |
 | **LLM Risk Analysis Test**| Single clause per call | **Batched LLM Analysis Test Suite** (8-clause batches, < 2.5s execution, 50x API call reduction) |
 | **Vector Embedding Test**| Single 1536-dim test | **Batched Dual Engine 1536-dim Normalization Test Suite** (8-item batches, < 300ms latency) |
 | **Audit Vault Persistence**| None | **Audit Vault History Test Suite** (< 200ms report retrieval latency via `/api/v1/contract/my-reports`) |
@@ -19,8 +19,8 @@
 
 * **Functional Description**: Verifies Next.js 16 build stability, Node 24 runtime compatibility, Python FastAPI batched endpoint responses, Audit Vault persistence, and vector embedding normalization.
 * **Technical Specs & Capabilities**:
-  - **Frontend Validation**: `npm run build` via Next.js Turbopack compiler on Node `v24.20.0`.
-  - **Backend Validation**: `pytest` and FastAPI test client suites.
+  - **Frontend Validation**: `npx tsc --noEmit && npm run build` via Next.js `16.3.4` Turbopack compiler (static export to `frontend/out/`).
+  - **Backend Validation**: `pytest` (`9.2.0`) on Python `3.12.3` — 80 tests collected (78 pass offline; 2 in `test_ai_model_routing.py` require mocking `ai_budget_service.reserve()` or live Supabase connectivity).
 
 * **Detailed Input/Output Data Dictionary**:
 

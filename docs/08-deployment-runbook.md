@@ -1,3 +1,5 @@
+> **Archived / Superseded:** This early Vercel/Render runbook is kept for history only. Use **[`DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** for the current **Cloudflare Pages + Railway Hobby + Upstash Redis + Supabase + Razorpay** deployment stack (Next.js `16.3.4`, FastAPI `0.141.1`, Python `3.12.3`, Node.js `20.18.0` / `24.20.0`).
+
 # SECTION 1: SYSTEM OVERVIEW & ARCHITECTURAL EVOLUTION
 * **High-Level Purpose**: TraceClause AI v2 Production Deployment Runbook details the step-by-step release process for deploying the Next.js frontend to Vercel/Node 24 and the FastAPI backend to Render/Railway with Supabase integration, Admin Service Role Key configuration, and Razorpay payment link setup.
 * **Module Matrix (Version History)**:

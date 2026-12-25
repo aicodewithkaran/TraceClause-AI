@@ -23,7 +23,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application source code
 COPY . .
 
-# Expose port (Railway dynamically sets PORT)
+# Expose port (Render / Railway dynamically sets PORT)
 EXPOSE 8000
 
 # Run single-process Uvicorn with in-process background worker

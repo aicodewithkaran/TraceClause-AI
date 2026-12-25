@@ -1,6 +1,6 @@
 # TraceClause AI v2 — Production Deployment & Razorpay Integration Guide
 
-This guide provides the complete, step-by-step roadmap to configure Razorpay payments, deploy the frontend to **Cloudflare Pages**, deploy the backend to **Railway Hobby**, configure **Upstash Serverless Redis**, connect all services, and verify the entire payment-to-entitlement pipeline for **<$20/month total infrastructure cost**.
+This guide provides the step-by-step roadmap to configure Razorpay payments, deploy the frontend to **Cloudflare Pages**, deploy the backend to **Render Free** (via [`../render.yaml`](../render.yaml) or manual Docker service), configure **Upstash Serverless Redis**, and verify the entire pipeline for **$0/month** during testing (upgrade to Render Starter `$7/mo` or Fly.io when ready for always-on webhooks).
 
 ---
 
@@ -9,8 +9,8 @@ This guide provides the complete, step-by-step roadmap to configure Razorpay pay
 ```mermaid
 flowchart LR
     User["Client Browser"]
-    Cloudflare["Frontend (Next.js 15 Static Export)<br/>Cloudflare Pages (Global CDN)"]
-    Railway["Backend (FastAPI + Worker)<br/>Railway Hobby ($5/mo)"]
+    Cloudflare["Frontend (Next.js 16.3.4 Static Export)<br/>Cloudflare Pages (Global CDN)"]
+    Render["Backend (FastAPI + Worker)<br/>Render Free (512 MB Docker)"]
     Upstash["Upstash Serverless Redis<br/>TLS (rediss://)"]
     Supabase[("Supabase Cloud<br/>PostgreSQL + pgvector")]
     Gemini["Google Gemini API<br/>Models + Embeddings-2"]
@@ -18,26 +18,26 @@ flowchart LR
 
     User -->|"Visits App"| Cloudflare
     Cloudflare -->|"Auth & Sessions"| Supabase
-    Cloudflare -->|"REST API Requests"| Railway
-    Railway -->|"Rate Limiting (Lua)"| Upstash
-    Railway -->|"SKIP LOCKED Queue"| Supabase
-    Railway -->|"LLM & 1536-dim Embeddings"| Gemini
+    Cloudflare -->|"REST API Requests"| Render
+    Render -->|"Rate Limiting (Lua)"| Upstash
+    Render -->|"SKIP LOCKED Queue"| Supabase
+    Render -->|"LLM & 1536-dim Embeddings"| Gemini
     User -->|"Pays via Modal"| Razorpay
-    Razorpay -->|"Signature Verification"| Railway
-    Razorpay -.->|"Async Webhook Event"| Railway
-    Railway -->|"fulfill_purchase RPC"| Supabase
+    Razorpay -->|"Signature Verification"| Render
+    Razorpay -.->|"Async Webhook Event"| Render
+    Render -->|"fulfill_purchase RPC"| Supabase
 ```
 
 | Component | Technology | Recommended Host | Why | Cost Target |
 | :--- | :--- | :--- | :--- | :--- |
-| **Frontend** | Next.js 15 (Static HTML Export `output: "export"`), React 19, Tailwind CSS | **Cloudflare Pages** | Zero serverless execution cost, unlimited global CDN bandwidth, instant asset delivery. | **$0/mo (Free)** |
-| **Backend & Worker** | FastAPI (Python 3.12), In-Process Worker Daemon (`RUN_WORKER_IN_PROCESS=true`), PyMuPDF | **Railway Hobby** | Consolidated single container ($5 base), handles memory spikes via `MALLOC_ARENA_MAX=2`, sleeps via `WORKER_IDLE_SLEEP_MINUTES=15`. | **~$5/mo** |
+| **Frontend** | Next.js `16.3.4` (Static HTML Export `output: "export"`), React `19.2.8`, Tailwind CSS `3.4.17` | **Cloudflare Pages** | Zero serverless execution cost, unlimited global CDN bandwidth, instant asset delivery. | **$0/mo (Free)** |
+| **Backend & Worker** | FastAPI `0.141.1` (Python `3.12.3`), In-Process Worker Daemon (`RUN_WORKER_IN_PROCESS=true`, `WORKER_CONCURRENCY=1`), PyMuPDF `1.28.2` | **Render Free** | Single 512 MB Docker container via `render.yaml`, `MALLOC_ARENA_MAX=2`, sleeps after 15 min idle (~45–60s cold start). | **$0/mo (Free)** |
 | **Rate Limiter** | Redis Sorted Sets, Atomic Lua Sliding-Window (`rediss://`) | **Upstash Serverless Redis** | Serverless pay-as-you-go, 10,000 free commands/day, TLS encrypted, zero idle server cost. | **$0/mo (Free tier)** |
 | **Database & Auth** | PostgreSQL 15, `pgvector`, Supabase Auth | **Supabase Cloud** | Managed database, RLS security, atomic stored procedures, built-in vector search. | **$0/mo (Free / Micro tier)** |
 | **AI Inference** | Google Gemini `3.5-flash-lite`, `3.6-flash`, `gemini-embedding-2` | **Google Gemini API** | Ultra-cost-effective inference ($0.075 to $0.15 / 1M tokens), high speed, 1M context window. | **Usage-based** |
 | **Payments** | Razorpay Standard Checkout, Payment Links & Webhooks | **Razorpay** | UPI, Credit/Debit cards, Netbanking, International cards. | **2% per transaction** |
 
-**Total Fixed Infrastructure Cost:** **~$5.00/month** (well below the $20/mo target).
+**Total Fixed Infrastructure Cost:** **$0.00/month** on Render Free + Cloudflare Pages + Upstash Free + Supabase Free *(note: Render Free sleeps after 15 min idle with a ~45–60s cold start; upgrade to always-on before heavy live Razorpay webhook traffic).*
 
 ---
 
@@ -77,7 +77,7 @@ The webhook allows Razorpay to notify your backend asynchronously when a payment
 2. Click **+ Add New Webhook**.
 3. Fill in the fields:
    - **Webhook URL**:
-     - *For Production (Railway)*: `https://<your-railway-app>.up.railway.app/api/v1/payments/razorpay/webhook`
+     - *For Production (Render)*: `https://<your-render-app>.onrender.com/api/v1/payments/razorpay/webhook`
      - *For Local Testing*: Use an ngrok URL e.g. `https://xxxx.ngrok-free.app/api/v1/payments/razorpay/webhook`
    - **Secret**: Create your own custom random alphanumeric string (32 characters recommended).
      - *Example command to generate one*: `openssl rand -hex 16`
@@ -118,44 +118,47 @@ When testing in **Test Mode**, use these details in the checkout modal:
 
 ---
 
-## Part 3: Backend Deployment on Railway
+## Part 3: Backend Deployment on Render Free
 
-The backend runs Python 3.12 FastAPI and hosts the background worker inside the FastAPI lifespan using `RUN_WORKER_IN_PROCESS=true`, minimizing resource costs to a single container.
+The backend runs Python `3.12.3` FastAPI (`0.141.1`) and hosts the background worker inside the FastAPI lifespan using `RUN_WORKER_IN_PROCESS=true` and `WORKER_CONCURRENCY=1` (tuned for Render Free's 512 MB RAM).
 
-### Step 3.1: Create Project in Railway
-1. Log in to [Railway](https://railway.app).
-2. Click **New Project** -> **Deploy from GitHub repo**.
-3. Select `ScanShield_AI_v2`.
-4. In **Settings**:
+### Option A: One-Click Blueprint (`render.yaml`) — Recommended
+1. Commit and push [`render.yaml`](../render.yaml) to your GitHub repo (`TraceClause-AI`).
+2. In [Render Dashboard](https://dashboard.render.com), click **New +** → **Blueprint** → select **`TraceClause-AI`**.
+3. Render automatically reads `render.yaml`, creates `traceclause-api` (Free Docker plan, `rootDir: backend`, `healthCheckPath: /api/v1/health/live`), and prompts you for the secret values below.
+
+### Option B: Manual Docker Web Service
+1. In [Render Dashboard](https://dashboard.render.com), click **New +** → **Web Service** → connect **`TraceClause-AI`**.
+2. Configure:
+   - **Name**: `traceclause-api`
    - **Root Directory**: `backend`
-   - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Runtime**: `Docker`
+   - **Instance Type**: `Free` (512 MB RAM)
+   - **Health Check Path**: `/api/v1/health/live`
 
-### Step 3.2: Configure Environment Variables in Railway
-Under the **Variables** tab, configure:
+### Environment Variables in Render
+Under the **Environment** tab, configure:
 
 ```env
 ENVIRONMENT=production
-PROJECT_NAME="TraceClause AI"
-VERSION="2.0.0"
+PROJECT_NAME=TraceClause AI
+VERSION=2.0.0
 API_V1_STR=/api/v1
 ALLOW_DEMO_AUTH=false
 ALLOW_SYNCHRONOUS_ANALYSIS=false
 SECRET_KEY=<generate via openssl rand -hex 32>
-ALLOWED_ORIGINS=["https://traceclause.pages.dev","https://yourcustomdomain.com","http://localhost:3000"]
+ALLOWED_ORIGINS=["https://your-app.pages.dev"]
 
-# Worker & Polling Controls
+# Worker & Polling Controls (512 MB RAM safe)
 RUN_WORKER_IN_PROCESS=true
-WORKER_CONCURRENCY=2
+WORKER_CONCURRENCY=1
 WORKER_IDLE_SLEEP_MINUTES=15
 WORKER_IDLE_POLL_SECONDS=300
-
-# Memory Optimization
 MALLOC_ARENA_MAX=2
 
-# Upstash Serverless Redis
+# Upstash Serverless Redis + Render internal proxy CIDR
 REDIS_URL=rediss://default:PASSWORD@ENDPOINT.upstash.io:6379
-TRUSTED_PROXIES=["127.0.0.1","::1"]
+TRUSTED_PROXIES=["10.0.0.0/8","127.0.0.1","::1"]
 MAX_REQUESTS_PER_MINUTE_PER_IP=30
 FAIL_CLOSED_ON_REDIS_ERROR=true
 
@@ -184,7 +187,15 @@ RAZORPAY_KEY_SECRET=your_secret_key
 RAZORPAY_WEBHOOK_SECRET=your_webhook_secret
 ```
 
-5. Click **Deploy**. Once finished, copy the public URL provided by Railway (e.g., `https://traceclause-production.up.railway.app`).
+Click **Deploy**. Once live, copy your Render URL (e.g. `https://traceclause-api.onrender.com`) and verify:
+- `https://<your-render-url>/api/v1/health/live` → `"status": "alive"`
+- `https://<your-render-url>/api/v1/health/ready` → `"status": "ready"`
+
+> **Important notes before go-live:**
+> - Do **not** include inline `# comments` when pasting values into Render's Environment UI.
+> - Frontend API timeouts are set to **70s** (`API_WAKE_TIMEOUT_MS`) so Render Free cold starts (~45–60s) don't fail the first request.
+> - Ensure all 3 Supabase migrations (`20261105_production_master_hardening.sql`, `20261118_durable_ai_budget_and_fenced_cleanup.sql`, `20261124_fix_quota_reservations_status_constraint.sql`) have been applied.
+> - Frontend uses Node.js `20.18.0` (`.node-version` / CI; Next.js `16.3.4` requires `>=20.9.0`, also verified locally on `v24.20.0`).
 
 ---
 
@@ -195,7 +206,7 @@ The frontend compiles to static HTML/JS/CSS with zero Node.js server overhead, d
 ### Step 4.1: Connect GitHub Repo in Cloudflare
 1. Log in to the [Cloudflare Dashboard](https://dash.cloudflare.com).
 2. Go to **Workers & Pages** -> **Create application** -> **Pages** -> **Connect to Git**.
-3. Select your repository (`ScanShield_AI_v2`).
+3. Select your repository (`TraceClause-AI`).
 4. Set build configuration:
    - **Framework preset**: `Next.js (Static HTML Export)`
    - **Build command**: `cd frontend && npm install && npm run build`
@@ -207,7 +218,7 @@ Add the following under **Environment variables** (Production):
 
 | Variable Name | Value | Purpose |
 | :--- | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | `https://traceclause-production.up.railway.app/api/v1` | Points frontend API calls to Railway backend |
+| `NEXT_PUBLIC_API_URL` | `https://traceclause-api.onrender.com/api/v1` | Points frontend API calls to Render backend |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://your-project.supabase.co` | Supabase Authentication client URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `sb_publishable_...` | Supabase public client authorization |
 | `NEXT_PUBLIC_RAZORPAY_KEY_ID` | `rzp_live_...` | Public Razorpay key to open checkout modal |
@@ -218,8 +229,8 @@ Add the following under **Environment variables** (Production):
 
 ## Part 5: Connecting All Services & Verification
 
-1. **Update Railway CORS**: Ensure `ALLOWED_ORIGINS` in Railway includes your Cloudflare Pages domain (e.g. `https://traceclause.pages.dev`).
-2. **Update Razorpay Webhook URL**: Set Webhook URL in Razorpay Dashboard to `https://<your-railway-app>.up.railway.app/api/v1/payments/razorpay/webhook`.
+1. **Update Render CORS**: Ensure `ALLOWED_ORIGINS` in Render includes your Cloudflare Pages domain (e.g. `["https://traceclause.pages.dev"]`).
+2. **Update Razorpay Webhook URL**: Set Webhook URL in Razorpay Dashboard to `https://<your-render-app>.onrender.com/api/v1/payments/razorpay/webhook`.
 3. **End-to-End Verification**:
    - Visit the frontend on Cloudflare Pages.
    - Register or sign in via Supabase Auth (check terms checkbox).

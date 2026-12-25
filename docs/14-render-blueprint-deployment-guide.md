@@ -1,4 +1,6 @@
-# 📘 Render Blueprint Deployment & Production Operations Guide
+# 📘 Render Blueprint Deployment & Production Operations Guide *(Superseded / Archived)*
+
+> **Status: Superseded.** The repository moved from Render Blueprint (`render.yaml`, now removed) to **Cloudflare Pages** (frontend static export) + **Railway Hobby** (FastAPI + in-process worker) + **Upstash Serverless Redis** + **Supabase Cloud**. Use **[`DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** for current deployment instructions.
 
 This guide documents the complete deployment, configuration, and day-2 operations of **TraceClause AI** using a unified **Render Blueprint (`render.yaml`)**.
 

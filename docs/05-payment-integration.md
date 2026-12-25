@@ -1,3 +1,5 @@
+> **Note (Superseded):** Stripe was removed. Current monetization is Razorpay-only (server-authoritative USD orders). See [`DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](DEPLOYMENT_AND_RAZORPAY_GUIDE.md).
+
 # SECTION 1: SYSTEM OVERVIEW & ARCHITECTURAL EVOLUTION
 * **High-Level Purpose**: TraceClause AI v2 Payment & Monetization module manages multi-gateway subscriptions (Stripe for USD/International, Razorpay for INR/UPI/Cards with Razorpay payment link integration), delivers a dark glassmorphic checkout UI, tracks live quota metrics, and enforces tiered quota matrices across users and multi-seat workspaces.
 * **Module Matrix (Version History)**:

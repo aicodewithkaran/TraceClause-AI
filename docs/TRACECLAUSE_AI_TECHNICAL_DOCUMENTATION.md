@@ -2,7 +2,7 @@
 **Author:** Principal Systems Architect  
 **Classification:** Enterprise Technical Documentation & Engineering Blueprint  
 **System Identity:** TraceClause AI (Engineered upon ScanShield AI v2 Core)  
-**Target Environment:** Production Distributed Architecture (Next.js 16 / FastAPI 0.115 / Supabase pgvector / Razorpay)  
+**Target Environment:** Production Distributed Architecture (Next.js `16.3.4` on Cloudflare Pages / FastAPI `0.141.1` + Python `3.12.3` on Railway Hobby / Upstash Redis / Supabase pgvector / Razorpay)  
 **Last System Audit:** Complete End-to-End Codebase Verification  
 
 ---
@@ -15,17 +15,17 @@ The platform implements a server-authoritative monetization and quota governance
 
 ```mermaid
 flowchart TB
-    subgraph ClientLayer["Frontend Presentation Layer (Vercel)"]
+    subgraph ClientLayer["Frontend Presentation Layer (Cloudflare Pages)"]
         Browser["User Web Browser"]
-        NextApp["Next.js 16 (React 19) App Router"]
+        NextApp["Next.js 16.3.4 (React 19.2.8) Static Export"]
         AuthCtx["Supabase Auth & Session Context"]
         SplitUI["Synchronized 50/50 Dual-Pane SplitView"]
         RAGChat["Grounded RAG Assistant Modal"]
         PaymentModal["Razorpay Standard Checkout Modal"]
     end
 
-    subgraph APILayer["Backend Microservices Layer (Render)"]
-        FastAPI["FastAPI 0.115 Application Gateway"]
+    subgraph APILayer["Backend Service Layer (Railway Hobby)"]
+        FastAPI["FastAPI 0.141.1 Application Gateway"]
         SecurityMW["Lifespan Startup Validator & CORS Middleware"]
         DocParser["In-Memory Document Parser (PyMuPDF & python-docx)"]
         Chunker["Semantic Clause Boundary Engine"]
@@ -92,8 +92,8 @@ flowchart TB
 
 ### 1.1 Architectural Paradigm & Decoupled Topology
 The platform is architected around a strict **Decoupled Client-Server Microservices Topology**:
-1. **Frontend Presentation Tier**: Hosted on **Vercel**, built on Next.js 16 (React 19) utilizing the App Router architecture. It handles client-side state, synchronized DOM scrolling between contract text and clause cards, theme toggles, dynamic script injection for Razorpay Checkout, and reactive UI state transitions.
-2. **Backend API & Processing Tier**: Hosted on **Render**, running a high-performance **FastAPI (Python 3.12)** application served via `uvicorn`. The backend operates as a stateless API gateway and background task orchestrator. It executes CPU-bound operations (PDF/DOCX binary parsing, OpenXML XML tree manipulation), network-bound batched LLM analysis, and cryptographic validations.
+1. **Frontend Presentation Tier**: Hosted on **Cloudflare Pages**, built on Next.js `16.3.4` (React `19.2.8`) static HTML export (`output: "export"`). It handles client-side state, synchronized DOM scrolling between contract text and clause cards, theme toggles, dynamic script injection for Razorpay Checkout, and reactive UI state transitions.
+2. **Backend API & Processing Tier**: Hosted on **Railway Hobby**, running **FastAPI `0.141.1` (Python `3.12.3`)** served via `uvicorn` with the in-process background worker daemon (`RUN_WORKER_IN_PROCESS=true`). It executes CPU-bound operations (PDF/DOCX binary parsing, OpenXML XML tree manipulation), network-bound batched LLM analysis, and cryptographic validations.
 3. **Database & Vector Store Tier**: Managed **Supabase Cloud (PostgreSQL 15)** instance equipped with the `pgvector` extension, built-in GoTrue Supabase Auth, Row-Level Security (RLS) engines, and PL/pgSQL stored procedures.
 4. **Third-Party Gateways**: External connections to multi-LLM providers (Google Gemini, Anthropic Claude, OpenAI) and financial rails (Razorpay Payment Gateway).
 
@@ -178,7 +178,7 @@ sequenceDiagram
 ### 1.3 Repository Directory Structure
 
 ```text
-ScanShield_AI_v2/
+TraceClause-AI/
 ├── backend/                              # Python 3.12 / FastAPI API Microservice
 │   ├── app/
 │   │   ├── api/
