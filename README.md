@@ -8,7 +8,7 @@ An enterprise-grade legal contract audit platform built with **Next.js 16.3.4 (R
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141.1-emerald.svg)
 ![Python](https://img.shields.io/badge/Python-3.12.3-blue.svg)
 ![Supabase](https://img.shields.io/badge/Supabase-pgvector-emerald.svg)
-![Tests](https://img.shields.io/badge/Tests-80%20Passing-brightgreen.svg)
+![Tests](https://img.shields.io/badge/Tests-80%20passed-brightgreen.svg)
 ![Infra Cost](https://img.shields.io/badge/Infra%20Cost-%240%2Fmo%20Free%20Tier-blue.svg)
 
 ---
@@ -202,8 +202,7 @@ npm run dev
 cd backend
 ./venv/bin/pytest -v
 ```
-- **80 tests collected** across upload security, quota enforcement, tenant isolation, job queue concurrency, worker idle/wake behavior, Razorpay lifecycle, rate limiting, AI budget ledger, and Gemini model routing.
-- **Latest CI-equivalent audit status:** `80 passed, 0 failed` (model routing tests mock `ai_budget_service` cleanly so they stay isolated from Supabase while keeping fail-closed production logic intact).
+- **80 tests collected — all passing (`80 passed`)** across upload security, quota enforcement, tenant isolation, job queue concurrency, worker idle/wake behavior, Razorpay lifecycle, rate limiting, AI budget ledger, and Gemini model routing (including offline and CI runs without `GEMINI_API_KEY`).
 
 ### Frontend
 ```bash

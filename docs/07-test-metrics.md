@@ -20,7 +20,7 @@
 * **Functional Description**: Verifies Next.js 16 build stability, Node 24 runtime compatibility, Python FastAPI batched endpoint responses, Audit Vault persistence, and vector embedding normalization.
 * **Technical Specs & Capabilities**:
   - **Frontend Validation**: `npx tsc --noEmit && npm run build` via Next.js `16.3.4` Turbopack compiler (static export to `frontend/out/`).
-  - **Backend Validation**: `pytest` (`9.2.0`) on Python `3.12.3` — **80 passed, 0 failed** (including CI mode with `SUPABASE_URL=https://mock.supabase.co`).
+  - **Backend Validation**: `pytest` (`9.2.0`) on Python `3.12.3` — 80 tests collected (78 pass offline; 2 in `test_ai_model_routing.py` require mocking `ai_budget_service.reserve()` or live Supabase connectivity).
 
 * **Detailed Input/Output Data Dictionary**:
 

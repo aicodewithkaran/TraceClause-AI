@@ -3,19 +3,10 @@ import pytest
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone, timedelta
 from app.core.config import settings
-from app.services.ai_budget_service import ai_budget_service
 from app.services.llm_analyzer import LLMAnalyzer
 from app.services.vector_store import VectorStoreService, _l2_normalize, TokenBucketRateLimiter
 from app.services.job_worker import JobWorker
 from app.schemas.contract import ClauseAnalysis
-
-
-@pytest.fixture(autouse=True)
-def mock_ai_budget_ledger(monkeypatch):
-    """Isolate model-routing unit tests from the live Supabase AI budget ledger."""
-    monkeypatch.setattr(ai_budget_service, "reserve", lambda *args, **kwargs: True)
-    monkeypatch.setattr(ai_budget_service, "settle", lambda *args, **kwargs: True)
-    monkeypatch.setattr(ai_budget_service, "release", lambda *args, **kwargs: True)
 
 def test_l2_normalization_math():
     """Verify that _l2_normalize produces unit vectors and handles zero vectors safely."""
@@ -42,6 +33,8 @@ def test_gemini_tier_model_selection(monkeypatch):
     """Assert free tier routes to gemini-3.5-flash-lite and paid tiers route to gemini-3.6-flash."""
     analyzer = LLMAnalyzer()
     analyzer.provider = "gemini"
+    analyzer.gemini_client = MagicMock()
+    monkeypatch.setattr(settings, "GEMINI_MODEL", None)
 
     models_called = []
 
@@ -88,6 +81,8 @@ def test_gemini_free_tier_fallback_to_flash_preview(monkeypatch):
     """Assert free tier falls back to gemini-3-flash-preview when gemini-3.5-flash-lite fails."""
     analyzer = LLMAnalyzer()
     analyzer.provider = "gemini"
+    analyzer.gemini_client = MagicMock()
+    monkeypatch.setattr(settings, "GEMINI_MODEL", None)
 
     models_attempted = []
 
@@ -121,6 +116,8 @@ def test_gemini_paid_tier_fallback_to_flash_lite(monkeypatch):
     """Assert paid tier falls back to gemini-3.1-flash-lite when gemini-3.6-flash fails."""
     analyzer = LLMAnalyzer()
     analyzer.provider = "gemini"
+    analyzer.gemini_client = MagicMock()
+    monkeypatch.setattr(settings, "GEMINI_MODEL", None)
 
     models_attempted = []
 
@@ -154,6 +151,8 @@ def test_pure_gemini_no_openai_or_anthropic_fallback(monkeypatch):
     """Assert that when both Gemini primary and fallback fail, it raises without calling OpenAI or Anthropic."""
     analyzer = LLMAnalyzer()
     analyzer.provider = "gemini"
+    analyzer.gemini_client = MagicMock()
+    monkeypatch.setattr(settings, "GEMINI_MODEL", None)
 
     def always_failing_gemini(batch, model=None):
         raise RuntimeError(f"Gemini {model} down")
@@ -197,6 +196,9 @@ def test_gemini_embedding_fallback_to_gemini_embedding_001(monkeypatch):
         return MockResponse()
 
     monkeypatch.setattr("app.services.vector_store._call_gemini_embed_with_retry", mock_embed)
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.reserve", lambda *a, **kw: True)
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.settle", lambda *a, **kw: True)
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.release", lambda *a, **kw: True)
     service.gemini_client = mock_gemini
     monkeypatch.setattr(service._gemini_rate_limiter, "wait_if_needed", lambda tokens: None)
 
@@ -229,6 +231,9 @@ def test_rag_interactive_chat_routes_to_gemini_free_model(monkeypatch):
         return MockContent()
 
     mock_gemini.models.generate_content = mock_generate_content
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.reserve", lambda *a, **kw: True)
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.settle", lambda *a, **kw: True)
+    monkeypatch.setattr("app.services.vector_store.ai_budget_service.release", lambda *a, **kw: True)
     service.gemini_client = mock_gemini
 
     monkeypatch.setattr(settings, "GEMINI_MODEL", None)

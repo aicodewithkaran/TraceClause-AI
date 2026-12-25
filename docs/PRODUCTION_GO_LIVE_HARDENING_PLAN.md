@@ -76,7 +76,7 @@ Before moving from Private Beta to Public Launch, all 10 gates must be formally 
 
 ## 4. Operational Runbook & Verification
 
-All 80 automated backend tests pass cleanly (including offline/CI mode with mocked `ai_budget_service` in `tests/test_ai_model_routing.py`):
+All 80 automated backend tests pass cleanly:
 ```bash
 cd backend && ./venv/bin/pytest -v
 # Output: 80 passed
