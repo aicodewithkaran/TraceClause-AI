@@ -8,7 +8,7 @@ An enterprise-grade legal contract audit platform built with **Next.js 16.3.4 (R
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.141.1-emerald.svg)
 ![Python](https://img.shields.io/badge/Python-3.12.3-blue.svg)
 ![Supabase](https://img.shields.io/badge/Supabase-pgvector-emerald.svg)
-![Tests](https://img.shields.io/badge/Tests-80%20collected%20(78%20offline)-yellow.svg)
+![Tests](https://img.shields.io/badge/Tests-80%20Passing-brightgreen.svg)
 ![Infra Cost](https://img.shields.io/badge/Infra%20Cost-%240%2Fmo%20Free%20Tier-blue.svg)
 
 ---
@@ -203,7 +203,7 @@ cd backend
 ./venv/bin/pytest -v
 ```
 - **80 tests collected** across upload security, quota enforcement, tenant isolation, job queue concurrency, worker idle/wake behavior, Razorpay lifecycle, rate limiting, AI budget ledger, and Gemini model routing.
-- **Latest offline audit status:** `78 passed, 2 failed` — `test_gemini_embedding_fallback_to_gemini_embedding_001` and `test_rag_interactive_chat_routes_to_gemini_free_model` in `backend/tests/test_ai_model_routing.py` do not mock `ai_budget_service.reserve()` and fail closed when `SUPABASE_URL` from local `backend/.env` cannot be reached.
+- **Latest CI-equivalent audit status:** `80 passed, 0 failed` (model routing tests mock `ai_budget_service` cleanly so they stay isolated from Supabase while keeping fail-closed production logic intact).
 
 ### Frontend
 ```bash

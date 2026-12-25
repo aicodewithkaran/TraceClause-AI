@@ -3,10 +3,19 @@ import pytest
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone, timedelta
 from app.core.config import settings
+from app.services.ai_budget_service import ai_budget_service
 from app.services.llm_analyzer import LLMAnalyzer
 from app.services.vector_store import VectorStoreService, _l2_normalize, TokenBucketRateLimiter
 from app.services.job_worker import JobWorker
 from app.schemas.contract import ClauseAnalysis
+
+
+@pytest.fixture(autouse=True)
+def mock_ai_budget_ledger(monkeypatch):
+    """Isolate model-routing unit tests from the live Supabase AI budget ledger."""
+    monkeypatch.setattr(ai_budget_service, "reserve", lambda *args, **kwargs: True)
+    monkeypatch.setattr(ai_budget_service, "settle", lambda *args, **kwargs: True)
+    monkeypatch.setattr(ai_budget_service, "release", lambda *args, **kwargs: True)
 
 def test_l2_normalization_math():
     """Verify that _l2_normalize produces unit vectors and handles zero vectors safely."""
