@@ -1,6 +1,6 @@
 # 🛡️ TraceClause AI — Enterprise Legal Contract Auditor
 
-An enterprise-grade legal contract audit platform built with **Next.js 16.3.4 (React 19.2.8) on Cloudflare Pages, FastAPI 0.141.1 (Python 3.12.3) on Render Free, Supabase Cloud (`pgvector`), Google Gemini reasoning & embeddings, a PostgreSQL-backed durable job queue, Upstash Serverless Redis rate limiting, Razorpay monetization, and native `.docx` redline exports**.
+An enterprise-grade legal contract audit platform built with **Next.js 16.3.4 (React 19.2.8) on Vercel, FastAPI 0.141.1 (Python 3.12.3) on Render Free, Supabase Cloud (`pgvector`), Google Gemini reasoning & embeddings, a PostgreSQL-backed durable job queue, Upstash Serverless Redis rate limiting, Razorpay monetization, and native `.docx` redline exports**.
 
 ![License](https://img.shields.io/badge/license-MIT-indigo.svg)
 ![Next.js](https://img.shields.io/badge/Next.js-16.3.4-black.svg)
@@ -48,7 +48,7 @@ An enterprise-grade legal contract audit platform built with **Next.js 16.3.4 (R
 ```mermaid
 flowchart LR
     User["Client Browser"]
-    Frontend["Frontend (Next.js 16.3.4 Static Export)<br/>Cloudflare Pages (out/)"]
+    Frontend["Frontend (Next.js 16.3.4 Static Export)<br/>Vercel (Edge CDN)"]
     API["FastAPI 0.141.1 + In-Process Worker<br/>Render Free (Docker, Python 3.12.3, 512 MB)"]
     Redis["Upstash Serverless Redis<br/>TLS (rediss://)"]
     Supabase[("Supabase Cloud<br/>PostgreSQL + pgvector")]
@@ -69,7 +69,7 @@ flowchart LR
 
 | Layer | Technologies | Target Host |
 | :--- | :--- | :--- |
-| **Frontend** | Next.js `16.3.4` (`output: "export"`), React `19.2.8`, Tailwind CSS `3.4.17` | **Cloudflare Pages** (`frontend/wrangler.jsonc`, output: `frontend/out`) |
+| **Frontend** | Next.js `16.3.4` (`output: "export"`), React `19.2.8`, Tailwind CSS `3.4.17` | **Vercel** (`frontend/vercel.json`, `@vercel/analytics` + `@vercel/speed-insights`) |
 | **Backend & Worker** | FastAPI `0.141.1`, Uvicorn `0.52.4`, Python `3.12.3`, in-process worker (`WORKER_CONCURRENCY=1`) | **Render Free** (`render.yaml`, `backend/Dockerfile`) |
 | **Rate Limiter** | Redis `8.1.0` client, atomic Lua sliding-window (`rediss://`) | **Upstash Serverless Redis** |
 | **Database & Auth** | PostgreSQL + `pgvector`, Supabase Auth, RLS & RPCs | **Supabase Cloud** |
@@ -87,7 +87,7 @@ Verified against [`backend/requirements.txt`](backend/requirements.txt), `backen
 | Runtime | Pinned / Config | CI | Notes |
 | :--- | :--- | :--- | :--- |
 | **Python** | `3.12.3` (`backend/.python-version`, `python:3.12-slim` in Dockerfile) | `3.12` | Local venv: `Python 3.12.3` |
-| **Node.js** | `20.18.0` (`frontend/.node-version`) | `20` | Next.js `16.3.4` requires `>=20.9.0`; local machine tested on `v24.20.0` (`@types/node: ^24`) |
+| **Node.js** | `22` (`frontend/.node-version`, `package.json` `engines: >=22.0.0`) | `22` | Required by `@supabase/*@2.114.0`; local machine tested on `v24.20.0` |
 
 ### Backend Packages (`backend/requirements.txt`)
 | Package | Version |
@@ -116,7 +116,7 @@ Verified against [`backend/requirements.txt`](backend/requirements.txt), `backen
 | `clsx` / `tailwind-merge` | `^2.1.1` / `^3.6.0` | — |
 | `eslint` / `eslint-config-next` | `^9` / `16.3.4` | — |
 
-> **Cleanup note:** `@vercel/analytics` (`^2.0.1`) and `@vercel/speed-insights` (`^2.1.0`) are still listed in `frontend/package.json` and imported in `frontend/src/app/layout.tsx` from an earlier Vercel setup; they can be removed for Cloudflare Pages.
+> **Hosting note:** `@vercel/analytics` (`^2.0.1`) and `@vercel/speed-insights` (`^2.1.0`) are active for the Vercel frontend deployment.
 
 ---
 
@@ -134,12 +134,12 @@ TraceClause-AI/                  # GitHub repo name (rename local ScanShield_AI_
 │   ├── .env.example
 │   ├── app/
 │   └── tests/
-├── frontend/                    # Next.js 16.3.4 static export (Cloudflare Pages)
+├── frontend/                    # Next.js 16.3.4 static export (Vercel)
 │   ├── README.md
 │   ├── next.config.ts           # output: "export"
-│   ├── wrangler.jsonc
+│   ├── vercel.json              # Vercel headers & framework config
 │   ├── package.json
-│   ├── .node-version            # 20.18.0
+│   ├── .node-version            # 22
 │   ├── public/                  # Static assets & served legal PDFs
 │   └── src/
 ├── supabase/migrations/         # Ordered PostgreSQL + pgvector migrations
@@ -154,7 +154,7 @@ TraceClause-AI/                  # GitHub repo name (rename local ScanShield_AI_
 
 ### Prerequisites
 - **Python `3.12.3`** (3.12.x)
-- **Node.js `20.18+` LTS** (local dev also tested on `v24.20.0`)
+- **Node.js `22+` LTS** (local dev also tested on `v24.20.0`)
 - **Supabase** project (PostgreSQL + `pgvector`)
 - **Google Gemini API Key**
 
@@ -191,7 +191,7 @@ cp .env.example .env.local
 npm run dev
 ```
 - **App:** `http://localhost:3000`
-- **Static production build (Cloudflare Pages):** `npm run build` → outputs `frontend/out/`
+- **Static production build (Vercel):** `npm run build` → outputs `frontend/out/`
 
 ---
 
@@ -217,7 +217,7 @@ npx tsc --noEmit && npm run build
 
 Templates: [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`](frontend/.env.example) *(ensure no real secrets are placed in frontend env files; `RAZORPAY_KEY_SECRET` belongs on the backend only)*.
 
-See [`docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md) for the complete Render Free + Cloudflare Pages + Upstash + Razorpay variable reference and setup steps.
+See [`docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md) for the complete Render Free + Vercel + Upstash + Razorpay variable reference and setup steps.
 
 ---
 
@@ -246,7 +246,7 @@ See [`docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](docs/DEPLOYMENT_AND_RAZORPAY_GUIDE
 ## 📚 Documentation (All Consolidated in [`docs/`](docs/))
 
 Start at **[`docs/README.md`](docs/README.md)** for the full index. Highlights:
-- **[`docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** — Canonical Render Free + Cloudflare Pages + Upstash + Razorpay deployment guide
+- **[`docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md`](docs/DEPLOYMENT_AND_RAZORPAY_GUIDE.md)** — Canonical Render Free + Vercel + Upstash + Razorpay deployment guide
 - **[`docs/PRODUCTION_GO_LIVE_HARDENING_PLAN.md`](docs/PRODUCTION_GO_LIVE_HARDENING_PLAN.md)** — v2.2 launch gates & hardening roadmap
 - **[`docs/FULL_SYSTEM_DESIGN.md`](docs/FULL_SYSTEM_DESIGN.md)** — End-to-end system design & trade-offs
 - **[`docs/TRACECLAUSE_AI_TECHNICAL_DOCUMENTATION.md`](docs/TRACECLAUSE_AI_TECHNICAL_DOCUMENTATION.md)** — Comprehensive technical reference

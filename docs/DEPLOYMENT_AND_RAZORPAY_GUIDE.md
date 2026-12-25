@@ -1,6 +1,6 @@
 # TraceClause AI v2 — Production Deployment & Razorpay Integration Guide
 
-This guide provides the step-by-step roadmap to configure Razorpay payments, deploy the frontend to **Cloudflare Pages**, deploy the backend to **Render Free** (via [`../render.yaml`](../render.yaml) or manual Docker service), configure **Upstash Serverless Redis**, and verify the entire pipeline for **$0/month** during testing (upgrade to Render Starter `$7/mo` or Fly.io when ready for always-on webhooks).
+This guide provides the step-by-step roadmap to configure Razorpay payments, deploy the frontend to **Vercel** (Hobby Free), deploy the backend to **Render Free** (via [`../render.yaml`](../render.yaml) or manual Docker service), configure **Upstash Serverless Redis**, and verify the entire pipeline for **$0/month** during testing (upgrade to Render Starter `$7/mo` or Fly.io when ready for always-on webhooks).
 
 ---
 
@@ -9,16 +9,16 @@ This guide provides the step-by-step roadmap to configure Razorpay payments, dep
 ```mermaid
 flowchart LR
     User["Client Browser"]
-    Cloudflare["Frontend (Next.js 16.3.4 Static Export)<br/>Cloudflare Pages (Global CDN)"]
+    Vercel["Frontend (Next.js 16.3.4 Static Export)<br/>Vercel (Global Edge CDN)"]
     Render["Backend (FastAPI + Worker)<br/>Render Free (512 MB Docker)"]
     Upstash["Upstash Serverless Redis<br/>TLS (rediss://)"]
     Supabase[("Supabase Cloud<br/>PostgreSQL + pgvector")]
     Gemini["Google Gemini API<br/>Models + Embeddings-2"]
     Razorpay["Razorpay Gateway<br/>Checkout & Webhooks"]
 
-    User -->|"Visits App"| Cloudflare
-    Cloudflare -->|"Auth & Sessions"| Supabase
-    Cloudflare -->|"REST API Requests"| Render
+    User -->|"Visits App"| Vercel
+    Vercel -->|"Auth & Sessions"| Supabase
+    Vercel -->|"REST API Requests"| Render
     Render -->|"Rate Limiting (Lua)"| Upstash
     Render -->|"SKIP LOCKED Queue"| Supabase
     Render -->|"LLM & 1536-dim Embeddings"| Gemini
@@ -30,14 +30,14 @@ flowchart LR
 
 | Component | Technology | Recommended Host | Why | Cost Target |
 | :--- | :--- | :--- | :--- | :--- |
-| **Frontend** | Next.js `16.3.4` (Static HTML Export `output: "export"`), React `19.2.8`, Tailwind CSS `3.4.17` | **Cloudflare Pages** | Zero serverless execution cost, unlimited global CDN bandwidth, instant asset delivery. | **$0/mo (Free)** |
+| **Frontend** | Next.js `16.3.4` (Static HTML Export `output: "export"`), React `19.2.8`, Tailwind CSS `3.4.17` | **Vercel** | Clean `.vercel.app` URL, native Next.js support, built-in Analytics & Speed Insights. | **$0/mo (Free)** |
 | **Backend & Worker** | FastAPI `0.141.1` (Python `3.12.3`), In-Process Worker Daemon (`RUN_WORKER_IN_PROCESS=true`, `WORKER_CONCURRENCY=1`), PyMuPDF `1.28.2` | **Render Free** | Single 512 MB Docker container via `render.yaml`, `MALLOC_ARENA_MAX=2`, sleeps after 15 min idle (~45–60s cold start). | **$0/mo (Free)** |
 | **Rate Limiter** | Redis Sorted Sets, Atomic Lua Sliding-Window (`rediss://`) | **Upstash Serverless Redis** | Serverless pay-as-you-go, 10,000 free commands/day, TLS encrypted, zero idle server cost. | **$0/mo (Free tier)** |
 | **Database & Auth** | PostgreSQL 15, `pgvector`, Supabase Auth | **Supabase Cloud** | Managed database, RLS security, atomic stored procedures, built-in vector search. | **$0/mo (Free / Micro tier)** |
 | **AI Inference** | Google Gemini `3.5-flash-lite`, `3.6-flash`, `gemini-embedding-2` | **Google Gemini API** | Ultra-cost-effective inference ($0.075 to $0.15 / 1M tokens), high speed, 1M context window. | **Usage-based** |
 | **Payments** | Razorpay Standard Checkout, Payment Links & Webhooks | **Razorpay** | UPI, Credit/Debit cards, Netbanking, International cards. | **2% per transaction** |
 
-**Total Fixed Infrastructure Cost:** **$0.00/month** on Render Free + Cloudflare Pages + Upstash Free + Supabase Free *(note: Render Free sleeps after 15 min idle with a ~45–60s cold start; upgrade to always-on before heavy live Razorpay webhook traffic).*
+**Total Fixed Infrastructure Cost:** **$0.00/month** on Render Free + Vercel Hobby + Upstash Free + Supabase Free *(note: Render Free sleeps after 15 min idle with a ~45–60s cold start; upgrade to always-on before heavy live Razorpay webhook traffic).*
 
 ---
 
@@ -147,7 +147,7 @@ API_V1_STR=/api/v1
 ALLOW_DEMO_AUTH=false
 ALLOW_SYNCHRONOUS_ANALYSIS=false
 SECRET_KEY=<generate via openssl rand -hex 32>
-ALLOWED_ORIGINS=["https://your-app.pages.dev"]
+ALLOWED_ORIGINS=["https://your-app.vercel.app"]
 
 # Worker & Polling Controls (512 MB RAM safe)
 RUN_WORKER_IN_PROCESS=true
@@ -195,45 +195,42 @@ Click **Deploy**. Once live, copy your Render URL (e.g. `https://traceclause-api
 > - Do **not** include inline `# comments` when pasting values into Render's Environment UI.
 > - Frontend API timeouts are set to **70s** (`API_WAKE_TIMEOUT_MS`) so Render Free cold starts (~45–60s) don't fail the first request.
 > - Ensure all 3 Supabase migrations (`20261105_production_master_hardening.sql`, `20261118_durable_ai_budget_and_fenced_cleanup.sql`, `20261124_fix_quota_reservations_status_constraint.sql`) have been applied.
-> - Frontend uses Node.js `20.18.0` (`.node-version` / CI; Next.js `16.3.4` requires `>=20.9.0`, also verified locally on `v24.20.0`).
+> - Frontend uses Node.js `22` (`.node-version`, `package.json` `engines: >=22.0.0`, CI `22`).
 
 ---
 
-## Part 4: Frontend Deployment on Cloudflare Pages
+## Part 4: Frontend Deployment on Vercel
 
-The frontend compiles to static HTML/JS/CSS with zero Node.js server overhead, deploying natively on Cloudflare Pages.
+The frontend compiles to static HTML/JS/CSS (`output: "export"`) and deploys cleanly on **Vercel** with security headers from [`../frontend/vercel.json`](../frontend/vercel.json).
 
-### Step 4.1: Connect GitHub Repo in Cloudflare
-1. Log in to the [Cloudflare Dashboard](https://dash.cloudflare.com).
-2. Go to **Workers & Pages** -> **Create application** -> **Pages** -> **Connect to Git**.
-3. Select your repository (`TraceClause-AI`).
-4. Set build configuration:
-   - **Framework preset**: `Next.js (Static HTML Export)`
-   - **Build command**: `cd frontend && npm install && npm run build`
-   - **Build output directory**: `frontend/out`
-   - **Root directory**: `/` (or `frontend` if configured with build command `npm run build` and output `out`)
+### Step 4.1: Import GitHub Repo in Vercel
+1. Log in to [vercel.com/dashboard](https://vercel.com/dashboard).
+2. Click **Add New...** → **Project** → import **`aicodewithkaran/TraceClause-AI`**.
+3. Set **Root Directory** to **`frontend`** (click **Edit** and select `frontend`).
+4. Leave Framework Preset as **Next.js** (Build Command: `npm run build`, Output Directory: `out` or auto-detected).
 
 ### Step 4.2: Configure Frontend Environment Variables
-Add the following under **Environment variables** (Production):
+Add these under **Environment Variables** (Production & Preview) — **do NOT wrap values in quotes** and **never add `RAZORPAY_KEY_SECRET`**:
 
 | Variable Name | Value | Purpose |
 | :--- | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | `https://traceclause-api.onrender.com/api/v1` | Points frontend API calls to Render backend |
+| `NEXT_PUBLIC_API_URL` | `https://traceclause-api.onrender.com/api/v1` | Points frontend API calls to Render backend (`https://`, no trailing slash) |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://your-project.supabase.co` | Supabase Authentication client URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `sb_publishable_...` | Supabase public client authorization |
-| `NEXT_PUBLIC_RAZORPAY_KEY_ID` | `rzp_live_...` | Public Razorpay key to open checkout modal |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `sb_publishable_...` | Supabase public publishable / `anon` key |
+| `NEXT_PUBLIC_RAZORPAY_KEY_ID` | `rzp_live_...` | Optional public Razorpay key for checkout modal |
 
-5. Click **Save and Deploy**. Cloudflare Pages will build and deploy your application globally.
+5. Click **Deploy**. Copy your clean URL (e.g., `https://traceclause.vercel.app`).
 
 ---
 
 ## Part 5: Connecting All Services & Verification
 
-1. **Update Render CORS**: Ensure `ALLOWED_ORIGINS` in Render includes your Cloudflare Pages domain (e.g. `["https://traceclause.pages.dev"]`).
-2. **Update Razorpay Webhook URL**: Set Webhook URL in Razorpay Dashboard to `https://<your-render-app>.onrender.com/api/v1/payments/razorpay/webhook`.
-3. **End-to-End Verification**:
-   - Visit the frontend on Cloudflare Pages.
+1. **Update Render CORS**: Ensure `ALLOWED_ORIGINS` in Render includes your Vercel domain (e.g. `["https://traceclause.vercel.app"]`).
+2. **Update Supabase Auth URLs**: Set Site URL to `https://traceclause.vercel.app` and add `https://traceclause.vercel.app/**` to Redirect URLs.
+3. **Update Razorpay Webhook URL**: Set Webhook URL in Razorpay Dashboard to `https://<your-render-app>.onrender.com/api/v1/payments/razorpay/webhook`.
+4. **End-to-End Verification**:
+   - Visit the frontend on Vercel.
    - Register or sign in via Supabase Auth (check terms checkbox).
-   - Upload a test agreement (`.pdf` or `.docx`). The job will be submitted to the queue, wake the worker in $<1\text{ms}$, chunk dynamically, analyze clauses using Gemini, and stream the complete report.
+   - Upload a test agreement (`.pdf` or `.docx`). The job will be submitted to the queue, wake the worker, chunk dynamically, analyze clauses using Gemini, and display the complete report.
    - Initiate a checkout via the Upgrade modal. Complete test payment with Razorpay test credentials.
    - Confirm subscription plan reflects immediately on user profile.

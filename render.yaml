@@ -1,6 +1,6 @@
 # ==============================================================================
 # TraceClause AI — Render Blueprint (Backend Only, Free Tier)
-# Frontend is deployed separately on Cloudflare Pages (static export: frontend/out).
+# Frontend is deployed separately on Vercel (Next.js static export: frontend/out).
 # ==============================================================================
 services:
   - type: web
@@ -27,7 +27,7 @@ services:
       - key: SECRET_KEY
         sync: false
       - key: ALLOWED_ORIGINS
-        sync: false # Set to e.g. ["https://your-app.pages.dev"]
+        sync: false # Set to e.g. ["https://your-app.vercel.app"]
 
       # Worker tuned for Render Free 512 MB RAM + 15 min idle spin-down
       - key: RUN_WORKER_IN_PROCESS
