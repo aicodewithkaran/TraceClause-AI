@@ -141,7 +141,8 @@ export const Dropzone: React.FC<DropzoneProps> = ({ onAnalysisComplete }) => {
       if (apiErr?.response?.data?.detail) {
         errorMsg = apiErr.response.data.detail;
       } else if (apiErr?.message === 'Network Error' || apiErr?.code === 'ERR_NETWORK') {
-        errorMsg = `Network Error: Unable to connect to backend at ${getApiBaseUrl()}. Please verify the backend is running on http://localhost:8000.`;
+        const apiUrl = getApiBaseUrl();
+        errorMsg = `Network Error: Unable to connect to backend at ${apiUrl}. The server may be waking up (wait ~60s and retry) or blocking requests via CORS.`;
       } else if (apiErr?.message) {
         errorMsg = apiErr.message;
       }

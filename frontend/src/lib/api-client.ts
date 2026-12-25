@@ -28,6 +28,11 @@ export function getApiBaseUrl(): string {
       ) {
         return 'http://localhost:8000/api/v1';
       }
+    } else if (!envUrl) {
+      console.error(
+        '[API Client] Missing NEXT_PUBLIC_API_URL in production build! ' +
+          'Set NEXT_PUBLIC_API_URL in Vercel Environment Variables and redeploy without cache.'
+      );
     }
   }
   return envUrl || 'http://localhost:8000/api/v1';
